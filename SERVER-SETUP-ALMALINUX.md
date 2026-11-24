@@ -67,7 +67,7 @@ GRANT SELECT (officer_login_name, officer_name, officer_login_password,
 sudo -u stockdash .venv/bin/python manage.py check-sql
 sudo -u stockdash .venv/bin/python manage.py run 03 10      # สรุปยอดรวม เทียบกับ export ใหม่จากหน้าจอ HOSxP
 ```
-สมมติฐาน [A1]–[A6] ในหัวไฟล์ `sql/01` ต้องยืนยันด้วย `docs/discovery/00_discovery_3.sql` ก่อนเชื่อถือตัวเลข
+ยอดคงเหลือคำนวณจากใบ manual + เบิกเข้า − จ่ายผู้ป่วย (ดู `CONTEXT.md`) — ก่อนเชื่อถือตัวเลข ให้เทียบกับหน้าจอ HOSxP ของห้องจ่ายยา (ยาตัวอย่าง Acyclovir / Amoxicillin / Omeprazole)
 
 ## 5. systemd และ nginx
 ```bash
