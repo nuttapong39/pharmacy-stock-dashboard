@@ -4,14 +4,17 @@
   var live = document.getElementById('live');
   var filters = document.getElementById('filters');
   var q = document.getElementById('f-q');
-  var selStatus = document.getElementById('f-status');
   var selType = document.getElementById('f-type');
   var selAbc = document.getElementById('f-abc');
   var count = document.getElementById('f-count');
+  var toggleCols = document.getElementById('toggle-cols');
   var form = document.getElementById('plan-params');
-  var exportLink = document.getElementById('export-link');
+  var paramsBox = document.getElementById('params-box');
+  var paramsSummary = document.getElementById('params-summary');
   var STORE = 'pharmacyStockTab';
-  var sorts = {};                                   // id ตาราง → { col, dir }
+  var TABS = ['need', 'all', 'stock', 'summary'];
+  var sorts = {};                                   // id ตาราง → { col, dir, type }
+  var statusFilter = '';                            // ชิปสถานะของตาราง "ทุกรายการ"
 
   function storeGet() { try { return sessionStorage.getItem(STORE); } catch (e) { return null; } }
   function storeSet(v) { try { sessionStorage.setItem(STORE, v); } catch (e) { /* ไม่มี storage ก็ใช้ต่อได้ */ } }
@@ -24,7 +27,8 @@
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    filters.hidden = (name === 'overview');
+    filters.hidden = !(name === 'all' || name === 'stock');          // ค้นหา/กรองใช้กับตารางเต็มเท่านั้น
+    toggleCols.hidden = (name !== 'all');
     storeSet(name);
     applyFilters();
   }
@@ -42,32 +46,37 @@
   }
 
   function rebuildOptions() {
-    var statuses = [], types = [], abcs = [];
+    var types = [], abcs = [];
     live.querySelectorAll('#plan-table tbody tr').forEach(function (tr) {
-      var s = tr.getAttribute('data-status'), t = tr.getAttribute('data-type'), a = tr.getAttribute('data-abc');
-      if (s && statuses.indexOf(s) < 0) statuses.push(s);
+      var t = tr.getAttribute('data-type'), a = tr.getAttribute('data-abc');
       if (t && types.indexOf(t) < 0) types.push(t);
       if (a && abcs.indexOf(a) < 0) abcs.push(a);
     });
-    fillOptions(selStatus, statuses);
     fillOptions(selType, types.sort());
     fillOptions(selAbc, abcs.sort());
   }
 
+  function paintChips() {
+    live.querySelectorAll('.chip').forEach(function (c) {
+      c.classList.toggle('is-active', c.getAttribute('data-filter-status') === statusFilter);
+    });
+  }
+
   function applyFilters() {
+    paintChips();
     var tab = live.getAttribute('data-tab');
-    if (tab === 'overview') return;
-    var table = live.querySelector(tab === 'plan' ? '#plan-table' : '#stock-table');
+    if (tab !== 'all' && tab !== 'stock') return;
+    var table = live.querySelector(tab === 'all' ? '#plan-table' : '#stock-table');
     if (!table) return;
     var text = (q.value || '').trim().toLowerCase();
-    var status = selStatus.value, type = selType.value, abc = selAbc.value;
-    selStatus.hidden = selAbc.hidden = (tab !== 'plan');      // ตารางยอดคงเหลือไม่มีคอลัมน์สถานะ/ABC
+    var type = selType.value, abc = selAbc.value, plan = (tab === 'all');
+    selAbc.hidden = !plan;                                           // ตารางยอดคงเหลือไม่มี ABC
     var shown = 0, total = 0;
     table.querySelectorAll('tbody tr').forEach(function (tr) {
       total += 1;
       var ok = (!text || tr.getAttribute('data-name').indexOf(text) >= 0) &&
-               (!status || tab !== 'plan' || tr.getAttribute('data-status') === status) &&
-               (!abc || tab !== 'plan' || tr.getAttribute('data-abc') === abc) &&
+               (!statusFilter || !plan || tr.getAttribute('data-status') === statusFilter) &&
+               (!abc || !plan || tr.getAttribute('data-abc') === abc) &&
                (!type || tr.getAttribute('data-type') === type);
       tr.hidden = !ok;
       if (ok) shown += 1;
@@ -109,18 +118,6 @@
     });
   }
 
-  live.addEventListener('click', function (e) {
-    var th = e.target.closest('th[data-sort]');
-    if (!th) return;
-    var table = th.closest('table');
-    var col = Array.prototype.indexOf.call(th.parentNode.children, th);
-    var prev = sorts[table.id];
-    var dir = prev && prev.col === col && prev.dir === 'asc' ? 'desc' : 'asc';
-    var type = th.getAttribute('data-sort');
-    sorts[table.id] = { col: col, dir: dir, type: type };
-    sortTable(table, col, type, dir);
-  });
-
   // ── ค่าทดลอง: เก็บไว้ใน URL (รีเฟรช/แชร์ลิงก์ได้ค่าเดิม) และใส่ในลิงก์ส่งออก Excel ──
   function paramInputs() { return form ? form.querySelectorAll('input[name]') : []; }
 
@@ -130,48 +127,90 @@
     });
   }
 
+  function val(name) {
+    var i = form.querySelector('input[name="' + name + '"]');
+    return i ? i.value : '';
+  }
+
   function syncLinks() {
     if (!form) return;
     var qs = new URLSearchParams();
     paramInputs().forEach(function (i) { qs.set(i.name, i.value); });
     var tail = isDefault() ? '' : '?' + qs.toString();
+    var exportLink = document.getElementById('export-link');      // อยู่ในบล็อกเด่นที่ถูกสลับใหม่ทุกครั้ง จึงค้นใหม่
     if (exportLink) exportLink.setAttribute('href', form.getAttribute('data-export') + tail);
     try { history.replaceState(null, '', location.pathname + tail); } catch (e) { /* ไม่เปลี่ยน URL ก็ใช้ต่อได้ */ }
+    if (paramsSummary) {
+      paramsSummary.textContent = 'เบิกทุก ' + val('cycle') + ' สัปดาห์ · สำรอง ' + val('reserve') +
+        ' สัปดาห์ · เกินคลังเมื่อพอใช้เกิน ' + val('overstock') + ' สัปดาห์' + (isDefault() ? '' : ' (ค่าทดลอง)');
+    }
+    if (paramsBox) paramsBox.classList.toggle('is-trial', !isDefault());
   }
 
   if (form) {
     form.addEventListener('input', syncLinks);
     document.addEventListener('click', function (e) {
       if (!e.target.closest('[data-reset-params]')) return;
+      e.preventDefault();                                           // ปุ่มอยู่ใน <summary> — ไม่ให้สลับเปิด/ปิดกล่อง
       paramInputs().forEach(function (i) { i.value = i.getAttribute('data-default'); });
       syncLinks();
       if (window.htmx) window.htmx.trigger(form, 'input');
     });
   }
 
+  // ── ปุ่มต่าง ๆ ──
   document.querySelectorAll('.tab').forEach(function (b) {
     b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); });
   });
-  [q, selStatus, selType, selAbc].forEach(function (el) {
+  [q, selType, selAbc].forEach(function (el) {
     el.addEventListener(el === q ? 'input' : 'change', applyFilters);
   });
 
-  // คลิกการ์ดสถานะ → ไปแท็บวางแผนเบิกพร้อมกรองสถานะนั้น
-  live.addEventListener('click', function (e) {
+  function swapLabel(btn, open) {
+    btn.textContent = btn.getAttribute(open ? 'data-label-close' : 'data-label-open');
+  }
+
+  document.addEventListener('click', function (e) {
+    // ชิปสถานะ → กรองตารางทุกรายการ
+    var chip = e.target.closest('.chip[data-filter-status]');
+    if (chip) { statusFilter = chip.getAttribute('data-filter-status'); applyFilters(); return; }
+    // เรียงตามหัวคอลัมน์
+    var th = e.target.closest('#live th[data-sort]');
+    if (th) {
+      var table = th.closest('table');
+      var col = Array.prototype.indexOf.call(th.parentNode.children, th);
+      var prev = sorts[table.id];
+      var dir = prev && prev.col === col && prev.dir === 'asc' ? 'desc' : 'asc';
+      var type = th.getAttribute('data-sort');
+      sorts[table.id] = { col: col, dir: dir, type: type };
+      sortTable(table, col, type, dir);
+      return;
+    }
+    // แสดง/ซ่อนคอลัมน์เพิ่มของตารางทุกรายการ
+    var tc = e.target.closest('[data-toggle-cols]');
+    if (tc) {
+      var t = document.querySelector(tc.getAttribute('data-toggle-cols'));
+      if (t) { var on = t.classList.toggle('show-extra'); swapLabel(tc, on); }
+      return;
+    }
+    // แสดงทั้งหมด/เฉพาะ 10 อันดับแรก ของรายการต้องเบิก
+    var sa = e.target.closest('[data-show-all]');
+    if (sa) {
+      var nt = document.querySelector(sa.getAttribute('data-show-all'));
+      if (nt) { var open = nt.classList.toggle('is-open'); swapLabel(sa, open); }
+      return;
+    }
     var go = e.target.closest('[data-goto-tab]');
-    if (go) { setTab(go.getAttribute('data-goto-tab')); window.scrollTo(0, 0); return; }
-    var card = e.target.closest('[data-filter-status]');
-    if (!card) return;
-    setTab('plan');
-    selStatus.value = card.getAttribute('data-filter-status');
-    applyFilters();
+    if (go) { setTab(go.getAttribute('data-goto-tab')); window.scrollTo(0, 0); }
   });
 
-  // หลัง HTMX สลับข้อมูลใหม่ ให้คงแท็บ ตัวกรอง และการเรียงเดิมไว้
-  document.body.addEventListener('htmx:afterSwap', function () { rebuildOptions(); reapplySorts(); applyFilters(); });
+  // หลัง HTMX สลับข้อมูลใหม่ ให้คงแท็บ ตัวกรอง การเรียง และลิงก์ส่งออกเดิมไว้
+  function afterRefresh() { rebuildOptions(); reapplySorts(); applyFilters(); syncLinks(); }
+  document.body.addEventListener('htmx:afterSwap', afterRefresh);
+  document.body.addEventListener('htmx:afterSettle', syncLinks);
 
   rebuildOptions();
   syncLinks();
   var saved = storeGet();
-  setTab(saved === 'plan' || saved === 'stock' ? saved : 'overview');
+  setTab(TABS.indexOf(saved) >= 0 ? saved : 'need');
 })();

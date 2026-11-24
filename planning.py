@@ -315,6 +315,9 @@ def summarize(rows):
         'by_type': by_type,
         'by_abc': by_abc,
         'top_value': top_value[:TOP_VALUE_ROWS],
+        'need_list': [r for r in rows if r[C_NEED] > 0],                  # ต้องเบิกรอบนี้ เรียงตามความเร่งด่วนอยู่แล้ว
+        'unknown_price_rows': [r for r in rows if r['_need_price_missing']],
+        'negative_rows': [r for r in rows if NOTE_NEGATIVE in (r[C_NOTE] or '')],
         'critical': urgent[:CRITICAL_ROWS],
         'critical_total': len(urgent),
     }

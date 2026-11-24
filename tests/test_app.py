@@ -1,4 +1,5 @@
 import io
+import re
 
 import pytest
 from openpyxl import load_workbook
@@ -80,7 +81,96 @@ def test_department_column_appears_when_rows_span_several_departments(logged, fa
 
 def test_partial_returns_fragment_not_full_page(logged):
     html = logged.get('/partials/live?bg=1').get_data(as_text=True)
-    assert '<html' not in html and 'data-panel="plan"' in html and 'data-panel="overview"' in html
+    assert '<html' not in html
+    for panel in ('need', 'all', 'stock', 'summary'):
+        assert f'data-panel="{panel}"' in html
+    assert 'id="focus" hx-swap-oob="innerHTML"' in html                     # บล็อกเด่นด้านบนอัปเดตพร้อมกัน
+
+
+def test_full_page_has_focus_block_once_and_no_oob_wrapper(logged):
+    html = logged.get('/').get_data(as_text=True)
+    assert html.count('id="focus"') == 1 and 'hx-swap-oob' not in html
+
+
+def test_headline_number_and_export_button_come_first(logged, fake):
+    """จุดเด่นของหน้า: ต้องเบิก N รายการ · มูลค่า X บาท + ปุ่ม Excel อยู่ก่อนช่องกรอก ตัวเลขรอง และตาราง"""
+    fake.fact_rows = status_facts()
+    html = logged.get('/').get_data(as_text=True)
+    assert html.index('รอบนี้ต้องเบิก') < html.index('id="export-link"') < html.index('id="plan-params"') < html.index('id="live"')
+    focus = html.split('id="focus"')[1].split('id="params-box"')[0]
+    assert re.search(r'focus-n">3</span>', focus)                              # หมดของ · วิกฤตมาก · ควรเบิกนะ
+    assert 'มูลค่าประมาณ' in focus and 'หมดหรือพอใช้ไม่ถึง 1 สัปดาห์' in focus
+
+
+def test_need_tab_lists_only_items_to_restock_most_urgent_first(logged, fake):
+    fake.fact_rows = status_facts()
+    html = logged.get('/').get_data(as_text=True)
+    need = html.split('id="need-table"')[1].split('</table>')[0]
+    assert need.index('หมดของ') < need.index('วิกฤตมาก') < need.index('ควรเบิกนะ')
+    for name in ('เพียงพอจ้า', 'เกินคลังนี้', 'ไม่ได้ใช้เลย'):
+        assert name not in need
+
+
+def test_need_tab_shows_ten_rows_then_a_show_all_button(logged, fake):
+    fake.fact_rows = [fact_row(f'ยา{i:02d}', left=0, used=400, days=28) for i in range(13)]
+    html = logged.get('/').get_data(as_text=True)
+    need = html.split('id="need-table"')[1].split('</table>')[0]
+    assert need.count('class="st-out extra"') == 3 and 'data-show-all="#need-table"' in html
+
+
+def test_need_tab_has_no_show_all_button_for_ten_rows_or_fewer(logged, fake):
+    fake.fact_rows = [fact_row(f'ยา{i:02d}', left=0, used=400, days=28) for i in range(4)]
+    assert 'data-show-all' not in logged.get('/').get_data(as_text=True)
+
+
+def test_need_tab_has_a_calm_message_when_nothing_to_restock(logged, fake):
+    fake.fact_rows = [fact_row('พอแล้ว', left=500, used=400, days=28)]
+    html = logged.get('/').get_data(as_text=True)
+    assert 'ไม่มีรายการที่ต้องเบิกรอบนี้' in html and 'focus focus-calm' in html
+
+
+def test_all_tab_defaults_to_core_columns_and_hides_the_extra_ones(logged, fake):
+    fake.fact_rows = status_facts()
+    html = logged.get('/').get_data(as_text=True)
+    table = html.split('id="plan-table"')[1].split('</table>')[0]
+    head = table.split('</thead>')[0]
+    assert head.count('x-col') == 7 and 'data-toggle-cols="#plan-table"' in html           # ใช้/เดือน เป้าหมาย ราคา 3 มูลค่า ABC
+    assert 'show-extra' not in html.split('id="plan-table"')[0][-200:]
+
+
+def test_all_tab_has_status_chips_with_counts(logged, fake):
+    fake.fact_rows = status_facts()
+    html = logged.get('/').get_data(as_text=True)
+    chips = html.split('aria-label="กรองตามสถานะ"')[1].split('</div>')[0]
+    assert 'data-filter-status=""' in chips and chips.count('data-filter-status') == 7
+    assert 'หมด <b>1</b>' in chips and 'ไม่มีการใช้ <b>1</b>' in chips
+
+
+def test_checks_line_folds_price_and_negative_warnings(logged, fake):
+    fake.fact_rows = [fact_row('ไม่มีราคา', left=0, used=400, days=28, price=None),
+                      fact_row('ติดลบ', left=-5, used=400, days=28)]
+    html = logged.get('/').get_data(as_text=True)
+    assert 'ข้อควรตรวจ' in html and 'ไม่ทราบราคา 1 รายการ' in html and 'ยอดติดลบ 1 รายการ' in html
+
+
+def test_no_checks_line_when_nothing_to_check(logged, fake):
+    fake.fact_rows = [fact_row('ปกติ', left=500, used=400, days=28)]
+    assert 'ข้อควรตรวจ' not in logged.get('/').get_data(as_text=True)
+
+
+def test_params_line_is_collapsed_by_default_and_shows_the_current_values(logged):
+    html = logged.get('/').get_data(as_text=True)
+    assert '<details class="params" id="params-box">' in html
+    assert 'เบิกทุก 2 สัปดาห์ · สำรอง 1 สัปดาห์ · เกินคลังเมื่อพอใช้เกิน 13 สัปดาห์' in html
+    assert 'class="params is-trial"' in logged.get('/?cycle=4').get_data(as_text=True)
+
+
+def test_summary_tab_keeps_secondary_numbers_and_charts(logged, fake):
+    fake.fact_rows = status_facts()
+    summary = logged.get('/').get_data(as_text=True).split('data-panel="summary"')[1]
+    for label in ('มูลค่าคงคลังรวม', 'เกินคลัง (รายการ)', 'สรุปตามสถานะ', 'กลุ่ม ABC', 'หมายเหตุ'):
+        assert label in summary
+    assert summary.count('class="bars"') == 3
 
 
 def test_banner_shows_days_with_data_not_the_window(logged, fake):
@@ -92,7 +182,7 @@ def test_banner_shows_days_with_data_not_the_window(logged, fake):
 def test_default_values_are_shown_and_not_marked_as_trial(logged):
     html = logged.get('/').get_data(as_text=True)
     assert 'name="cycle"' in html and 'value="2"' in html and 'value="13"' in html
-    assert 'กำลังใช้<strong>ค่าทดลอง' not in html
+    assert 'class="params is-trial"' not in html
 
 
 def test_trial_values_recalculate_and_are_flagged(logged, fake):
@@ -100,24 +190,24 @@ def test_trial_values_recalculate_and_are_flagged(logged, fake):
     base = logged.get('/partials/live').get_data(as_text=True)
     assert 'เป้าหมายคงคลัง = ใช้/สัปดาห์ × 3 สัปดาห์' in base
     html = logged.get('/partials/live?cycle=4&reserve=1&overstock=20').get_data(as_text=True)
-    assert 'เป้าหมายคงคลัง = ใช้/สัปดาห์ × 5 สัปดาห์' in html and 'กำลังใช้<strong>ค่าทดลอง' in html
+    assert 'เป้าหมายคงคลัง = ใช้/สัปดาห์ × 5 สัปดาห์' in html
     assert 'data-v="500"' in html and 'data-v="300"' not in html                         # เป้าหมาย 500 แทน 300
 
 
 def test_trial_values_are_not_saved_for_other_requests(logged, fake):
     logged.get('/?cycle=6&reserve=2&overstock=30')
     html = logged.get('/').get_data(as_text=True)
-    assert 'กำลังใช้<strong>ค่าทดลอง' not in html and 'value="6"' not in html
+    assert 'class="params is-trial"' not in html and 'value="6"' not in html
 
 
 def test_full_page_keeps_trial_values_from_url(logged):
     html = logged.get('/?cycle=4&reserve=0.5&overstock=20').get_data(as_text=True)
-    assert 'value="4"' in html and 'value="0.5"' in html and 'value="20"' in html and 'กำลังใช้<strong>ค่าทดลอง' in html
+    assert 'value="4"' in html and 'value="0.5"' in html and 'value="20"' in html and 'class="params is-trial"' in html
 
 
 def test_bad_trial_values_show_error_and_fall_back(logged):
     html = logged.get('/?cycle=abc&overstock=999').get_data(as_text=True)
-    assert 'ต้องเป็นตัวเลข' in html and 'ต้องอยู่ระหว่าง' in html and 'กำลังใช้<strong>ค่าทดลอง' not in html
+    assert 'ต้องเป็นตัวเลข' in html and 'ต้องอยู่ระหว่าง' in html and 'class="params is-trial"' not in html
 
 
 def test_overstock_below_horizon_shows_warning(logged):

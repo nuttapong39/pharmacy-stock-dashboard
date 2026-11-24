@@ -1,0 +1,70 @@
+{# บล็อกเด่นด้านบน: "รอบนี้ต้องเบิก N รายการ" — อยู่นอก #live (ผ่าน hx-swap-oob) เพื่อให้ช่องกรอกค่าทดลองไม่เสียโฟกัส #}
+{% from '_icons.html' import icon %}
+{% if error %}
+  <div class="banner banner-error" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
+{% else %}
+  {% if stale %}
+  <div class="banner banner-warn" role="status">{{ icon('alert') }}<span>ติดต่อ HOSxP ไม่ได้ในขณะนี้ — กำลังแสดงข้อมูลล่าสุดที่มี (ณ {{ fetched_at|thdatetime }})</span></div>
+  {% endif %}
+  {% for e in param_errors %}
+  <div class="banner banner-error" role="alert">{{ icon('alert') }}<span>{{ e }} — ใช้ค่ามาตรฐานแทนช่องที่ไม่ถูกต้อง</span></div>
+  {% endfor %}
+  {% for w in param_warnings %}
+  <div class="banner banner-warn" role="status">{{ icon('alert') }}<span>{{ w }}</span></div>
+  {% endfor %}
+
+  <section class="focus{% if not summary.need_items %} focus-calm{% endif %}" aria-labelledby="focus-title">
+    <div class="focus-main">
+      <p class="focus-kicker" id="focus-title">{{ department_label }} · รอบนี้ต้องเบิก</p>
+      <p class="focus-number"><span class="focus-n">{{ summary.need_items|num }}</span><span class="focus-unit">รายการ</span></p>
+      <p class="focus-value">มูลค่าประมาณ <strong>{{ summary.need_value|num }}</strong> บาท
+        {% if summary.unknown_price_need %}<small>(ยังไม่รวม {{ summary.unknown_price_need|num }} รายการที่ไม่ทราบราคา)</small>{% endif %}</p>
+      {% if summary.critical_items %}
+      <p class="focus-urgent">{{ icon('alert') }}หมดหรือพอใช้ไม่ถึง 1 สัปดาห์ <strong>{{ summary.critical_items|num }} รายการ</strong> — เบิกก่อน</p>
+      {% elif not summary.need_items %}
+      <p class="focus-urgent">{{ icon('st-ok') }}ไม่มีรายการที่ต้องเบิกรอบนี้</p>
+      {% endif %}
+    </div>
+    <div class="focus-actions">
+      <a class="btn btn-solid btn-lg" id="export-link" href="{{ url_for('export_plan') }}">{{ icon('download') }}<span>ส่งออก Excel</span></a>
+      <button type="button" class="btn btn-glass" id="refresh-now"
+              hx-get="{{ url_for('partial_live') }}" hx-include="#plan-params" hx-target="#live" hx-swap="innerHTML">{{ icon('refresh') }}<span>รีเฟรช</span></button>
+    </div>
+    <svg class="statusbar" viewBox="0 0 100 3" preserveAspectRatio="none" role="img" aria-label="สัดส่วนรายการตามสถานะ">
+      {% set ns = namespace(x=0) %}
+      {% for s in status_order %}
+        {% if summary.total_items and summary.counts[s] %}
+          {% set w = summary.counts[s] * 100 / summary.total_items %}
+          <rect class="st-{{ status_class[s] }}" x="{{ '%.3f'|format(ns.x) }}" y="0" width="{{ '%.3f'|format(w) }}" height="3"><title>{{ s }} {{ summary.counts[s] }}</title></rect>
+          {% set ns.x = ns.x + w %}
+        {% endif %}
+      {% endfor %}
+    </svg>
+    <ul class="meta focus-meta">
+      <li>{{ icon('clock') }}<span>ข้อมูล ณ <strong>{{ fetched_at|thdatetime }}</strong></span></li>
+      <li>{{ icon('calendar') }}<span>อัตราการใช้จากข้อมูลย้อนหลัง {{ days }} วัน</span></li>
+      <li>{{ icon('plan') }}<span>เป้าหมายคงคลัง = ใช้/สัปดาห์ × {{ params.horizon_weeks|plain }} สัปดาห์</span></li>
+      <li>{{ icon('refresh') }}<span>รีเฟรชอัตโนมัติทุก 5 นาที</span></li>
+    </ul>
+  </section>
+
+
+  {% if summary.unknown_price_rows or summary.negative_rows %}
+  <details class="checks">
+    <summary>{{ icon('alert') }}ข้อควรตรวจ:
+      {% if summary.unknown_price_rows %}ไม่ทราบราคา {{ summary.unknown_price_rows|length }} รายการ{% endif %}
+      {% if summary.unknown_price_rows and summary.negative_rows %} · {% endif %}
+      {% if summary.negative_rows %}ยอดติดลบ {{ summary.negative_rows|length }} รายการ{% endif %}</summary>
+    <div class="checks-body">
+      {% if summary.unknown_price_rows %}
+      <p><strong>ต้องเบิกแต่ไม่ทราบราคา</strong> (ไม่มีใบ manual ที่อนุมัติ) — ไม่ถูกนับในมูลค่าเบิก:
+        {% for r in summary.unknown_price_rows %}{{ r['ชื่อรายการ'] }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      {% endif %}
+      {% if summary.negative_rows %}
+      <p><strong>ยอดติดลบ</strong> (จ่ายก่อนบันทึกรับเข้าระบบ) — แสดงเป็น "หมด" และเบิกเพิ่มชดเชยส่วนที่ติดลบ:
+        {% for r in summary.negative_rows %}{{ r['ชื่อรายการ'] }} ({{ r['ยอดคงเหลือ']|num }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+      {% endif %}
+    </div>
+  </details>
+  {% endif %}
+{% endif %}

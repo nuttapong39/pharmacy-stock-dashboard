@@ -85,10 +85,9 @@ h1, h2, h3 { margin: 0; line-height: 1.25; }
 .banner-error { background: var(--out-bg); border-color: var(--out); }
 
 /* แท็บ: JS ตั้ง data-tab ที่ #live */
-#live[data-tab="overview"] .panel:not([data-panel="overview"]),
-#live[data-tab="plan"]     .panel:not([data-panel="plan"]),
-#live[data-tab="stock"]    .panel:not([data-panel="stock"]) { display: none; }
-#live[data-tab="plan"] .meta, #live[data-tab="stock"] .meta { margin-bottom: .6rem; }
+#live .panel { display: none; }
+#live[data-tab="need"] .panel[data-panel="need"], #live[data-tab="all"] .panel[data-panel="all"],
+#live[data-tab="stock"] .panel[data-panel="stock"], #live[data-tab="summary"] .panel[data-panel="summary"] { display: block; }
 
 .sec-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .6rem; font-size: 1.1rem; margin: 1.5rem 0 .7rem; }
 .sec-title .muted { font-size: .88rem; }
@@ -188,11 +187,49 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; }
 .error-page h1 { font-size: 3.5rem; color: var(--muted); }
 .error-ic { width: 56px; height: 56px; color: var(--near); }
 
-/* ── ค่าที่ใช้คำนวณ (ค่าทดลอง) ── */
-.params { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .7rem 1.2rem; margin: 1rem 0 0; padding: .9rem 1.1rem;
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-.params-head { flex: 1 1 100%; display: flex; align-items: center; flex-wrap: wrap; gap: .2rem .6rem; }
-.params-head .i { color: var(--brand); }
+/* ── บล็อกเด่น: รอบนี้ต้องเบิก (จุดเดียวที่ใช้สีเข้มเต็มบล็อก) ── */
+.focus { position: relative; margin: .6rem 0 0; padding: 1.5rem 1.8rem 1.1rem; border-radius: 22px; color: #fff;
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .6rem 1.5rem;
+  background: linear-gradient(115deg, var(--g-deep) 0%, var(--g-mid) 55%, var(--g-soft) 100%); box-shadow: 0 10px 28px rgba(10, 92, 86, .26); }
+.focus-calm { background: linear-gradient(115deg, #3b6f5f, var(--g-soft)); }
+.focus-main p { margin: 0; }
+.focus-kicker { font-size: .98rem; opacity: .9; font-weight: 600; }
+.focus-number { display: flex; align-items: baseline; gap: .6rem; line-height: 1.05; margin-top: .1rem !important; }
+.focus-n { font-size: 4.2rem; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.focus-unit { font-size: 1.4rem; font-weight: 600; opacity: .92; }
+.focus-value { font-size: 1.25rem; margin-top: .3rem !important; }
+.focus-value small { font-size: .85rem; opacity: .85; }
+.focus-urgent { display: inline-flex; align-items: center; gap: .45rem; margin-top: .7rem !important; padding: .3rem .85rem; border-radius: 999px;
+  background: rgba(255, 255, 255, .18); font-size: .95rem; }
+.focus-urgent .i { color: #fecaca; }
+.focus-actions { display: flex; flex-direction: column; gap: .5rem; align-items: stretch; }
+.btn-lg { min-height: 52px; padding: .7rem 1.6rem; font-size: 1.1rem; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+.focus .statusbar { grid-column: 1 / -1; margin: .6rem 0 0; height: 8px; background: rgba(255, 255, 255, .25); }
+.focus .focus-meta { grid-column: 1 / -1; margin: .5rem 0 0; color: rgba(255, 255, 255, .85); font-size: .85rem; }
+.focus .focus-meta strong { color: #fff; }
+.focus + .banner, .banner + .focus { margin-top: .6rem; }
+.banner-trial { margin-top: .6rem; }
+.checks { margin: .6rem 0 0; border-radius: 12px; background: var(--near-bg); color: #713f12; }
+.checks summary { display: flex; align-items: center; gap: .5rem; padding: .55rem .9rem; cursor: pointer; font-weight: 600; font-size: .92rem; }
+.checks .i { color: var(--near); }
+.checks-body { padding: 0 .9rem .7rem; font-size: .9rem; }
+.checks-body p { margin: .3rem 0 0; }
+
+/* ── ค่าที่ใช้คำนวณ: บรรทัดเดียวพับเก็บ (ค่าทดลอง) ── */
+.params { margin: .7rem 0 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+.params > summary { display: flex; align-items: center; gap: .6rem; padding: .55rem .9rem; cursor: pointer; list-style: none; font-size: .92rem; color: var(--muted); }
+.params > summary::-webkit-details-marker { display: none; }
+.params-ic .i { color: var(--brand); }
+.params-summary { flex: 1; }
+.params-edit { color: var(--brand); font-weight: 700; }
+.params[open] .params-edit::after { content: " ▲"; font-size: .7em; }
+.params:not([open]) .params-edit::after { content: " ▼"; font-size: .7em; }
+.params.is-trial { background: var(--over-bg); border-color: var(--over); }
+.params.is-trial .params-summary { color: var(--over); font-weight: 700; }
+.params-reset { padding: .15rem .7rem; border-radius: 999px; background: #fff; border: 1px solid var(--over); color: var(--over); font-weight: 700; font-size: .85rem; }
+.params:not(.is-trial) .params-reset { display: none; }
+.params-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .7rem 1.2rem; padding: .3rem .9rem .9rem; }
+.params-note { flex: 1 1 100%; margin: 0; font-size: .86rem; }
 .param { display: flex; flex-direction: column; gap: .2rem; flex: 0 1 16rem; min-width: 11rem; font-weight: 700; }
 .param span { font-size: .9rem; }
 .param input, .field input[type="number"], .field select { padding: .5rem .7rem; min-height: 42px; border: 1px solid var(--line); border-radius: 10px;
@@ -207,7 +244,24 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; }
 .btn-sm { min-height: 32px; padding: .2rem .75rem; font-size: .9rem; }
 
 /* ── ภาพรวมแบบ Excel ── */
-.kpis-6 { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.kpis-4 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.count-pill-brand { background: var(--g-mist); color: var(--g-deep); }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .7rem; }
+.chip { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .8rem; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; }
+.chip b { font-variant-numeric: tabular-nums; }
+.chip:hover { border-color: var(--brand); }
+.chip.is-active { background: var(--g-deep); border-color: var(--g-deep); color: #fff; }
+.chip.st-out { color: var(--out); } .chip.st-low { color: var(--low); } .chip.st-near { color: var(--near); }
+.chip.st-ok { color: var(--ok); } .chip.st-over { color: var(--over); } .chip.st-idle { color: var(--idle); }
+.chip.is-active.st-out { background: var(--out); } .chip.is-active.st-low { background: var(--low); } .chip.is-active.st-near { background: var(--near); }
+.chip.is-active.st-ok { background: var(--ok); } .chip.is-active.st-over { background: var(--over); } .chip.is-active.st-idle { background: var(--idle); }
+.chip.is-active { color: #fff; }
+/* ตารางรายการต้องเบิก: แสดง 10 แถวแรก */
+.need-table:not(.is-open) tr.extra { display: none; }
+.need-table .need strong { font-size: 1.3rem; color: var(--g-deep); }
+/* คอลัมน์เพิ่มของตารางทุกรายการ ซ่อนเป็นค่าเริ่มต้น */
+#plan-table:not(.show-extra) .x-col { display: none; }
 .kpi-s { color: var(--muted); font-size: .76rem; }
 .kpi-bad .kpi-v { color: var(--out); } .kpi-bad > .i { color: var(--out); }
 .note-line { display: flex; align-items: center; gap: .5rem; margin: .7rem 0 0; padding: .5rem .8rem; border-radius: 10px; background: var(--near-bg); color: #713f12; }
@@ -268,6 +322,10 @@ th.sort-asc::after { content: " \25B2"; font-size: .7em; } th.sort-desc::after {
   .topbar-note, .user-name span { display: none; }
   .btn-quiet span { display: none; }
   .param-actions { margin-left: 0; width: 100%; }
+  .focus { grid-template-columns: 1fr; padding: 1.2rem 1.2rem .9rem; border-radius: 18px; }
+  .focus-n { font-size: 3.2rem; } .focus-unit { font-size: 1.15rem; } .focus-value { font-size: 1.05rem; }
+  .focus-actions { flex-direction: row; } .focus-actions .btn { flex: 1; }
+  .focus .statusbar, .focus .focus-meta { grid-column: 1; }
   .bar-row { grid-template-columns: minmax(5.5rem, 8rem) 1fr auto; }
   .hero-mark { width: 48px; height: 48px; } .hero-mark .i { width: 28px; height: 28px; }
   .hero { margin-bottom: 1rem; }

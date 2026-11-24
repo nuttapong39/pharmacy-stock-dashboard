@@ -265,3 +265,11 @@ def test_parse_settings_validates_ranges_and_relationships():
 def test_check_params_warns_when_overstock_below_horizon():
     assert pl.check_params(PlanParams(cycle_weeks=D(8), reserve_weeks=D(8), overstock_weeks=D(10)))
     assert not pl.check_params(PlanParams())
+
+
+def test_summary_need_list_is_in_urgency_order_with_check_lists():
+    s = pl.summarize(sample_rows())
+    assert [r[pl.C_NAME] for r in s['need_list']] == ['ติดลบ', 'เร่ง', 'ควรเบิก', 'ไม่ทราบราคา']     # หมด(ติดลบก่อน) → หมด → ควรเบิก
+    assert len(s['need_list']) == s['need_items']
+    assert [r[pl.C_NAME] for r in s['unknown_price_rows']] == ['ไม่ทราบราคา']
+    assert [r[pl.C_NAME] for r in s['negative_rows']] == ['ติดลบ']

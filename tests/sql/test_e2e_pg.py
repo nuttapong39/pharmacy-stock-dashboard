@@ -79,7 +79,7 @@ def test_no_blank_cells_where_numbers_are_expected(client):
 def test_trial_values_change_the_real_data_instantly(client):
     login(client)
     html = client.get('/partials/live?cycle=8&reserve=1&overstock=13').get_data(as_text=True)
-    assert 'กำลังใช้<strong>ค่าทดลอง' in html and _row(html, 'ORS')                     # เป้าหมาย 23.33 × 9 = 210 → ORS ต้องเบิกเพิ่ม
+    assert 'ใช้/สัปดาห์ × 9 สัปดาห์' in html and _row(html, 'ORS')                     # เป้าหมาย 23.33 × 9 = 210 → ORS ต้องเบิกเพิ่ม
     assert 'ควรเบิก' in _row(html, 'ORS')
 
 

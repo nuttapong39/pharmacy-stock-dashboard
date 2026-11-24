@@ -63,8 +63,8 @@ def test_admin_saves_standard_values_with_history(app, admin):
 def test_saved_standard_becomes_the_dashboard_default_for_everyone(app, admin, viewer):
     admin.post('/settings', data=form(cycle='3'), headers=ORIGIN)
     html = viewer.get('/').get_data(as_text=True)
-    assert 'value="3"' in html and 'กำลังใช้<strong>ค่าทดลอง' not in html            # คนอื่นเห็นค่ามาตรฐานใหม่ ไม่ใช่ค่าทดลอง
-    assert 'กำลังใช้<strong>ค่าทดลอง' in viewer.get('/?cycle=2').get_data(as_text=True)   # 2 ต่างจากมาตรฐานใหม่ (3) จึงเป็นค่าทดลอง
+    assert 'value="3"' in html and 'class="params is-trial"' not in html            # คนอื่นเห็นค่ามาตรฐานใหม่ ไม่ใช่ค่าทดลอง
+    assert 'class="params is-trial"' in viewer.get('/?cycle=2').get_data(as_text=True)   # 2 ต่างจากมาตรฐานใหม่ (3) จึงเป็นค่าทดลอง
 
 
 def test_saving_unchanged_values_writes_no_history(app, admin):

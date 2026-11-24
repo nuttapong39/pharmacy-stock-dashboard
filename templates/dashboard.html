@@ -2,59 +2,58 @@
 {% from '_icons.html' import icon %}
 {% block topbar_left %}<span class="topbar-note">ระบบติดตามสต็อกยา · HOSxP</span>{% endblock %}
 {% block content %}
-<section class="hero" aria-labelledby="hero-title">
-  <div class="hero-mark">{{ icon('pill') }}</div>
-  <div class="hero-text">
-    <h1 id="hero-title">Dashboard แผนเบิกยา</h1>
-    <p>ติดตามยอดคงเหลือและวางแผนเบิกจากคลังหลัก แบบเรียลไทม์จาก HOSxP</p>
-  </div>
-  <div class="hero-actions">
-    <a class="btn btn-solid" id="export-link" href="{{ url_for('export_plan') }}">{{ icon('download') }}<span>ส่งออก Excel</span></a>
-    <button type="button" class="btn btn-glass" id="refresh-now"
-            hx-get="{{ url_for('partial_live') }}" hx-include="#plan-params" hx-target="#live" hx-swap="innerHTML">{{ icon('refresh') }}<span>รีเฟรช</span></button>
-  </div>
-  {{ icon('pill', 'hero-bg') }}
-</section>
+{# 1) จุดเด่นของหน้า: รอบนี้ต้องเบิกกี่รายการ มูลค่าเท่าไร + ปุ่ม Excel (อัปเดตผ่าน hx-swap-oob ของ partial) #}
+<div id="focus">{% include '_focus.html' %}</div>
 
-{# ค่าที่ใช้คำนวณ (ค่าทดลอง): แก้แล้วคำนวณใหม่ทันที ไม่บันทึก — ค่ามาตรฐานตั้งในหน้า "ตั้งค่า" #}
-<form class="params" id="plan-params" autocomplete="off" action="{{ url_for('dashboard') }}" method="get"
-      hx-get="{{ url_for('partial_live') }}" hx-target="#live" hx-swap="innerHTML" hx-trigger="input delay:400ms, submit"
-      data-export="{{ url_for('export_plan') }}">
-  <div class="params-head">{{ icon('cog') }}<strong>ค่าที่ใช้คำนวณ</strong>
-    <span class="muted">แก้ตัวเลขแล้วระบบคำนวณใหม่ทันที (ไม่บันทึก · ไม่กระทบคนอื่น)</span></div>
-  <label class="param"><span>รอบการเบิก (สัปดาห์)</span>
-    <input type="number" name="cycle" inputmode="decimal" min="0.5" max="8" step="0.5" required
-           value="{{ params.cycle_weeks|plain }}" data-default="{{ standard.cycle_weeks|plain }}">
-    <small>เบิกทุกกี่สัปดาห์ · มาตรฐาน {{ standard.cycle_weeks|plain }}</small></label>
-  <label class="param"><span>สัปดาห์สำรอง</span>
-    <input type="number" name="reserve" inputmode="decimal" min="0" max="8" step="0.5" required
-           value="{{ params.reserve_weeks|plain }}" data-default="{{ standard.reserve_weeks|plain }}">
-    <small>เผื่อของมาช้า · มาตรฐาน {{ standard.reserve_weeks|plain }}</small></label>
-  <label class="param"><span>เกณฑ์เกินคลัง (สัปดาห์)</span>
-    <input type="number" name="overstock" inputmode="decimal" min="1" max="52" step="1" required
-           value="{{ params.overstock_weeks|plain }}" data-default="{{ standard.overstock_weeks|plain }}">
-    <small>พอใช้เกินนี้ = เกินคลัง · มาตรฐาน {{ standard.overstock_weeks|plain }}</small></label>
-  <div class="param-actions">
-    <button type="button" class="btn btn-soft" data-reset-params>กลับค่ามาตรฐาน</button>
-    <a class="params-link" href="{{ url_for('settings_page') }}">{{ icon('cog') }}ตั้งค่ามาตรฐาน</a>
-  </div>
-</form>
+{# 2) ค่าที่ใช้คำนวณ (ค่าทดลอง): พับเก็บเป็นบรรทัดเดียว กด "ปรับ" แล้วขยาย — แก้แล้วคำนวณใหม่ทันที ไม่บันทึก #}
+<details class="params{% if is_trial %} is-trial{% endif %}" id="params-box">
+  <summary>
+    <span class="params-ic">{{ icon('cog') }}</span>
+    <span id="params-summary" class="params-summary">เบิกทุก {{ params.cycle_weeks|plain }} สัปดาห์ · สำรอง {{ params.reserve_weeks|plain }} สัปดาห์ · เกินคลังเมื่อพอใช้เกิน {{ params.overstock_weeks|plain }} สัปดาห์</span>
+    <span class="params-reset" data-reset-params role="button">กลับค่ามาตรฐาน</span>
+    <span class="params-edit">ปรับค่า</span>
+  </summary>
+  <form class="params-form" id="plan-params" autocomplete="off" action="{{ url_for('dashboard') }}" method="get"
+        hx-get="{{ url_for('partial_live') }}" hx-target="#live" hx-swap="innerHTML" hx-trigger="input delay:400ms, submit"
+        data-export="{{ url_for('export_plan') }}">
+    <p class="muted params-note">แก้ตัวเลขแล้วระบบคำนวณใหม่ทันที (ไม่บันทึก · ไม่กระทบคนอื่น) — ค่ามาตรฐานของทุกคนตั้งในหน้า "ตั้งค่า"</p>
+    <label class="param"><span>รอบการเบิก (สัปดาห์)</span>
+      <input type="number" name="cycle" inputmode="decimal" min="0.5" max="8" step="0.5" required
+             value="{{ params.cycle_weeks|plain }}" data-default="{{ standard.cycle_weeks|plain }}">
+      <small>เบิกทุกกี่สัปดาห์ · มาตรฐาน {{ standard.cycle_weeks|plain }}</small></label>
+    <label class="param"><span>สัปดาห์สำรอง</span>
+      <input type="number" name="reserve" inputmode="decimal" min="0" max="8" step="0.5" required
+             value="{{ params.reserve_weeks|plain }}" data-default="{{ standard.reserve_weeks|plain }}">
+      <small>เผื่อของมาช้า · มาตรฐาน {{ standard.reserve_weeks|plain }}</small></label>
+    <label class="param"><span>เกณฑ์เกินคลัง (สัปดาห์)</span>
+      <input type="number" name="overstock" inputmode="decimal" min="1" max="52" step="1" required
+             value="{{ params.overstock_weeks|plain }}" data-default="{{ standard.overstock_weeks|plain }}">
+      <small>พอใช้เกินนี้ = เกินคลัง · มาตรฐาน {{ standard.overstock_weeks|plain }}</small></label>
+    <div class="param-actions">
+      <button type="button" class="btn btn-soft" data-reset-params>กลับค่ามาตรฐาน</button>
+      <a class="params-link" href="{{ url_for('settings_page') }}">{{ icon('cog') }}ตั้งค่ามาตรฐาน</a>
+    </div>
+  </form>
+</details>
 
+{# 3) รายละเอียดแยกตามงาน: ต้องเบิก (เริ่มต้น) → ทุกรายการ → ยอดคงเหลือ → สรุปมูลค่า #}
 <nav class="tabs" role="tablist" aria-label="เมนู">
-  <button type="button" class="tab is-active" data-tab="overview" role="tab" aria-selected="true">{{ icon('overview') }}<span>ภาพรวม</span></button>
-  <button type="button" class="tab" data-tab="plan" role="tab" aria-selected="false">{{ icon('plan') }}<span>วางแผนเบิก</span></button>
+  <button type="button" class="tab is-active" data-tab="need" role="tab" aria-selected="true">{{ icon('plan') }}<span>ต้องเบิกรอบนี้</span></button>
+  <button type="button" class="tab" data-tab="all" role="tab" aria-selected="false">{{ icon('overview') }}<span>ทุกรายการ</span></button>
   <button type="button" class="tab" data-tab="stock" role="tab" aria-selected="false">{{ icon('stock') }}<span>ยอดคงเหลือ</span></button>
+  <button type="button" class="tab" data-tab="summary" role="tab" aria-selected="false">{{ icon('wallet') }}<span>สรุปมูลค่า</span></button>
 </nav>
 
 <div class="filters" id="filters" hidden>
   <label class="search">{{ icon('search') }}<input type="search" id="f-q" placeholder="ค้นหาชื่อรายการ" aria-label="ค้นหาชื่อรายการ"></label>
-  <select id="f-status" aria-label="กรองสถานะ"><option value="">ทุกสถานะ</option></select>
   <select id="f-type" aria-label="กรองชนิด"><option value="">ทุกชนิด</option></select>
   <select id="f-abc" aria-label="กรองกลุ่ม ABC"><option value="">ทุกกลุ่ม ABC</option></select>
+  <button type="button" class="btn btn-soft btn-sm" id="toggle-cols" data-toggle-cols="#plan-table"
+          data-label-open="แสดงคอลัมน์เพิ่ม" data-label-close="ซ่อนคอลัมน์เพิ่ม">แสดงคอลัมน์เพิ่ม</button>
   <span class="muted" id="f-count"></span>
 </div>
 
-<div id="live" data-tab="overview"
+<div id="live" data-tab="need"
      hx-get="{{ url_for('partial_live', bg=1) }}" hx-include="#plan-params" hx-trigger="every 300s" hx-swap="innerHTML">
   {% include '_live.html' %}
 </div>

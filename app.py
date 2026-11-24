@@ -125,7 +125,7 @@ def create_app(settings=None, hosxp=None, queries=None):
 
     @app.get('/partials/live')
     def partial_live():
-        return render_template('_live.html', **live_context())
+        return render_template('_live.html', oob=True, **live_context())      # + บล็อกเด่นด้านบนแบบ out-of-band
 
     @app.get('/export/plan.xlsx')
     def export_plan():
