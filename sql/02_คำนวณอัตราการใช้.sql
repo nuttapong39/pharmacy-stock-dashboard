@@ -223,7 +223,7 @@ SELECT row_number() OVER (
                                                                  AS "หน่วยบรรจุ",
        round(months_left, 2)                                     AS "ใช้ได้อีก (เดือน)",
        stock_status                                              AS "สถานะสต็อก",
-       concat_ws(' · ',
+       concat_ws(' | ',
            CASE WHEN pending_qty > 0 AND stock_status IN ('หมด', 'ต่ำกว่า Min', 'ใกล้ Min')
                 THEN 'มีค้างเบิก ' || pending_qty END,
            CASE WHEN left_qty < 0

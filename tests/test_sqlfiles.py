@@ -82,3 +82,19 @@ def test_real_sql_files_are_select_only():
     from hosxp import assert_select_only
     for name, q in sqlfiles.load_dir(config.SQL_DIR).items():
         assert_select_only(q.text)
+
+
+def test_sql_ทุกไฟล์แปลงเป็น_WIN874_ได้และคอมเมนต์ที่แปลงไม่ได้ถูกแทนด้วย_คำถาม():
+    import config
+    import sqlfiles
+    for name, q in sqlfiles.load_dir(config.SQL_DIR).items():
+        q.text.encode('cp874')
+
+
+def test_sql_อักขระที่_WIN874_ไม่มีในโค้ดต้องแจ้งชัด():
+    import pytest
+    import sqlfiles
+    base = "-- params:begin\nSELECT 1::int AS department_id\n-- params:end\n"
+    assert '?' in sqlfiles.parse('x', base + "SELECT 1; -- a · b\n").text
+    with pytest.raises(sqlfiles.SqlFileError, match='WIN874|cp874'):
+        sqlfiles.parse('x', base + "SELECT 'a · b';\n")

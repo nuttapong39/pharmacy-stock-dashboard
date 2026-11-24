@@ -46,6 +46,9 @@ def _literal(text):
     return Decimal(text) if '.' in text else int(text)
 
 
+_DB_CODEC = 'cp874'    # รหัสอักขระของฐานข้อมูล HOSxP (WIN874)
+
+
 def parse(name, sql):
     if '%' in sql:
         raise SqlFileError(f'{name}: พบอักขระ % ในไฟล์ SQL — ห้ามใช้ (จะชนกับ placeholder ของ psycopg) '
@@ -83,6 +86,20 @@ def parse(name, sql):
 
     indent = re.match(r'\s*', lines[b]).group(0)
     new_lines = lines[:b] + [f'{indent}SELECT ' + ', '.join(select_parts)] + lines[e + 1:]
+    # ฐานข้อมูล HOSxP เป็น WIN874: ข้อความ SQL ที่ส่งไปต้องแปลงเป็น WIN874 ได้ทั้งก้อน
+    # - คอมเมนต์: อักขระที่ไม่มีใน WIN874 (· → ≤ ⚠ ฯลฯ) แทนด้วย ? (ไม่กระทบการทำงาน)
+    # - โค้ด/ข้อความใน SQL: ห้ามมี ถ้ามีให้แจ้งชัด ๆ แทนที่จะให้เซิร์ฟเวอร์ตอบ error ภายหลัง
+    cleaned = []
+    for n, ln in enumerate(new_lines, 1):
+        code, sep, comment = ln.partition('--')
+        try:
+            code.encode(_DB_CODEC)
+        except UnicodeEncodeError as exc:
+            raise SqlFileError(f'{name} บรรทัด {n}: อักขระ {code[exc.start]!r} ใช้ใน SQL ไม่ได้ '
+                               f'(ฐานข้อมูลเป็น {_DB_CODEC}) — ย้ายไปไว้ในคอมเมนต์หรือใช้ตัวอักษรอื่น') from None
+        comment = comment.encode(_DB_CODEC, errors='replace').decode(_DB_CODEC)
+        cleaned.append(code + sep + comment)
+    new_lines = cleaned
     return SqlQuery(name=name, text='\n'.join(new_lines) + '\n', defaults=defaults)
 
 

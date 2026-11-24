@@ -74,6 +74,9 @@ class Settings:
             'host': self.hosxp_host, 'port': self.hosxp_port, 'dbname': self.hosxp_database,
             'user': self.hosxp_username, 'password': self.hosxp_password,
             'connect_timeout': 5,
+            # ฐานข้อมูล HOSxP เข้ารหัส WIN874 (ไทย) → ถ้าไม่ระบุ psycopg จะใช้ cp874 ซึ่งไม่มีอักขระอย่าง "·"
+            # บังคับ UTF8 ที่ฝั่งการเชื่อมต่อ ให้เซิร์ฟเวอร์แปลงรหัสให้เอง
+            'client_encoding': 'UTF8',
         }
 
 
