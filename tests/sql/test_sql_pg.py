@@ -93,6 +93,8 @@ def test_negative_balance_is_kept_and_flagged(db):
     assert row['มูลค่าคงเหลือ'] == 0                                  # มูลค่าไม่ติดลบ
     assert row['ควรเบิกเพิ่ม (หน่วย)'] == 80                          # Max 40 − (−40)
     assert by_name(run(db, PLAN))['Ceftriaxone 1G']['หมายเหตุ'] == ''
+    assert row['ใช้ได้อีก (เดือน)'] is None                            # ติดลบ → ว่าง ไม่แสดง "-x.xx เดือน"
+    assert by_name(run(db, PLAN))['Para 500']['ใช้ได้อีก (เดือน)'] == 0   # หมดพอดี (0) ยังแสดง 0
 
 
 def test_balance_ignores_older_unapproved_and_pre_anchor_documents(db):

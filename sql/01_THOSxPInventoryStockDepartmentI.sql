@@ -172,7 +172,7 @@ SELECT row_number() OVER (ORDER BY department_name, item_name) AS "ลำดั�
        min_months                                         AS "Extra (Min เดือน)",
        max_months                                         AS "MaxCode (Max เดือน)",
        days                                               AS "Avg (วัน)",
-       CASE WHEN avg_month > 0 THEN round(left_qty / avg_month, 3) END AS "ใช้ได้อีก (เดือน)",
+       CASE WHEN avg_month > 0 AND left_qty >= 0 THEN round(left_qty / avg_month, 3) END AS "ใช้ได้อีก (เดือน)",
        round(avg_month * max_months, 2)                   AS "Max",
        round(avg_month * min_months, 2)                   AS "Min",
        used_qty                                           AS "อัตราการใช้ (90 วัน)",

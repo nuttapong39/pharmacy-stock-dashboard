@@ -2,7 +2,29 @@
 
 ติดตั้งครั้งแรกดู [SERVER-SETUP-ALMALINUX.md](SERVER-SETUP-ALMALINUX.md) · ระบบนี้ **ไม่เขียน HOSxP เลย** ทุกคำสั่งในเอกสารนี้ใช้ SELECT อย่างเดียวหรือไม่แตะ HOSxP
 
-## อัปเดตด้วยคำสั่งเดียว
+## อัปเดตแบบที่ใช้อยู่จริง (ยังไม่มี git remote): tar + scp
+เซิร์ฟเวอร์ `ck-asset-registry` ติดตั้งจากไฟล์ tar ไม่ใช่ `git clone` จึงอัปเดตด้วยวิธีนี้ (`.env` และ `.venv` ไม่ถูกแตะ)
+
+1. เครื่อง dev: commit ให้ล่าสุด (`git archive` ส่งเฉพาะที่ commit แล้ว) แล้ว
+   ```powershell
+   git archive --format=tar.gz -o $env:TEMP\stock-dash.tar.gz HEAD
+   scp $env:TEMP\stock-dash.tar.gz <ผู้ใช้>@<IP เซิร์ฟเวอร์>:/tmp/
+   ```
+   `.gitattributes` บังคับไฟล์เป็น LF แล้ว (ถ้าเจอ `$'\r'` ตอนรัน .sh แปลว่าไฟล์เป็น CRLF — สร้าง archive ด้วย `git -c core.autocrlf=false archive ...` หรือรัน `sudo sed -i 's/\r$//' deploy/*.sh`)
+2. เซิร์ฟเวอร์:
+   ```bash
+   cd /var/www/stock-dash
+   sudo tar -xzf /tmp/stock-dash.tar.gz -C /var/www/stock-dash
+   sudo chown -R stockdash:stockdash /var/www/stock-dash
+   sudo -u stockdash .venv/bin/pip install -r requirements.txt      # เมื่อ requirements.txt เปลี่ยน
+   sudo -u stockdash .venv/bin/python manage.py check-sql
+   sudo systemctl restart stock-dashboard
+   sudo -u stockdash bash deploy/smoke_after_deploy.sh http://stock-dash.example.local
+   ```
+   ถ้าแก้ไฟล์ใน `deploy/` (service/nginx) ต้อง `cp` ไปที่ `/etc/...` เอง แล้ว `daemon-reload` / `nginx -t && systemctl reload nginx` (nginx ใช้ร่วมกับระบบอื่น: reload เท่านั้น)
+3. SQL ที่ส่งไปฐาน WIN874 ต้องมีเฉพาะอักขระที่ cp874 รองรับ — `sqlfiles.py` เปลี่ยนอักขระที่ไม่รองรับในคอมเมนต์เป็น `?` และปฏิเสธถ้าอยู่ในตัว SQL (ข้อความผิดจะบอกไฟล์และบรรทัด)
+
+## อัปเดตด้วยคำสั่งเดียว (ใช้ได้เมื่อมี git remote แล้ว)
 ที่เครื่องพัฒนา ติด tag แล้ว push:
 ```bash
 git tag v1.0.1 && git push origin main v1.0.1

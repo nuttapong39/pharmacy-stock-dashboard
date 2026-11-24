@@ -5,7 +5,8 @@
 
 > **กฎสูงสุด:** แอปส่งเฉพาะ `SELECT` ไปยัง HOSxP (ADR 0001) ขั้นตอนที่ 3 ผู้ดูแลฐานข้อมูลเป็นคนรันเอง ไม่มีขั้นตอนไหนเขียน HOSxP
 
-**สถานะการทดสอบ:** ชุดทดสอบ (112 ข้อ + 24 ข้อกับ PostgreSQL 15 จริงใน Docker) ผ่านบน Python 3.11 แต่ผู้เขียน **ไม่ได้รันสคริปต์ `deploy/*.sh` และ unit ของ systemd/nginx บน Linux จริง** (ตรวจไวยากรณ์ด้วย `bash -n` เท่านั้น) ถ้าคำสั่งใดไม่เป็นไปตามที่เขียน ให้แจ้งเพื่อแก้เอกสาร
+**สถานะ:** ติดตั้งจริงแล้วเมื่อ 2026-11-24 บน `ck-asset-registry` (<server-ip>) — ชุดทดสอบ 102 ข้อ + 24 ข้อกับ PostgreSQL 15 จริงใน Docker ผ่าน และบนเซิร์ฟเวอร์ผ่าน `check-hosxp`, systemd (`stock-dashboard`), nginx (reload) และ `smoke_after_deploy.sh` ยกเว้น `deploy/deploy.sh` ที่ยังไม่เคยรันจริง (เซิร์ฟเวอร์ไม่ได้ติดตั้งจาก git — ดู [DEPLOYMENT.md](DEPLOYMENT.md))
+ค่าของการติดตั้งนี้: ฐานข้อมูล `chk_hosxe` (เข้ารหัส **WIN874** — แอปตั้ง `client_encoding=UTF8` และ SQL ต้องไม่มีอักขระนอกชุด WIN874 เช่น `·` `→` `≤`) · ชื่อ `stock-dash.example.local` ผ่านระเบียน Host (A) ใน AD DNS ชี้ <server-ip>
 
 ## 0. สิ่งที่ต้องมี
 | รายการ | ค่า |
@@ -46,6 +47,9 @@ sudo -u stockdash cp .env.example .env && sudo chmod 600 .env && sudo -u stockda
 `SECRET_KEY` (`python3.11 -c "import secrets; print(secrets.token_hex(32))"`), **`TRUST_PROXY=true`** (หลัง nginx)
 
 ## 3. ขอ role อ่านอย่างเดียว (ผู้ดูแลฐานข้อมูลรัน — บน **master** ถ้า slave replicate role มาให้ หรือบน slave ตามนโยบายของ รพ.)
+ใช้ไฟล์ `deploy/create_dash_ro.sql` (แทน `<รหัสผ่านใหม่>` และ `<ชื่อฐานข้อมูล>` แล้วรันขณะต่อกับฐานข้อมูล HOSxP นั้น) — รหัสผ่านใช้เฉพาะตัวอักษร ตัวเลข `-` `_` ยาว 20 ตัวขึ้นไป อย่าส่งทางแชท/ไลน์ ใส่ใน `.env` ที่เดียว
+ถ้า `check-hosxp` ขึ้น `InsufficientPrivilege` ทุกตาราง แปลว่าส่วน `GRANT SELECT` ยังไม่ถึง (รันผิดฐานข้อมูล หรือยังไม่ replicate) — ตรวจด้วย `SELECT has_table_privilege('dash_ro','public.stock_item','SELECT')` ต้องได้ `t`
+คำสั่งเดียวกันที่ใช้ในไฟล์ (สรุป):
 ```sql
 CREATE ROLE dash_ro LOGIN PASSWORD '<ตั้งรหัสแข็งแรง>';
 ALTER ROLE dash_ro SET default_transaction_read_only = on;

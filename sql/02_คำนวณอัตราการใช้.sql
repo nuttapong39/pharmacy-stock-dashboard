@@ -171,7 +171,8 @@ calc AS (
            b.used_qty * 30.0 * p.min_months / p.days                AS min_stock,
            b.used_qty * 30.0 * p.max_months / p.days                AS max_stock,
            GREATEST(b.used_qty * 30.0 * p.max_months / p.days - b.left_qty - b.pending_qty, 0) AS need_qty,
-           CASE WHEN b.avg_month > 0 THEN b.left_qty / b.avg_month END AS months_left,
+           -- ยอดติดลบ (จ่ายก่อนรับเข้าระบบ) ไม่มีความหมายว่า "ใช้ได้อีกกี่เดือน" → ว่าง (NULL) ไม่แสดงเป็นเลขลบ
+           CASE WHEN b.avg_month > 0 AND b.left_qty >= 0 THEN b.left_qty / b.avg_month END AS months_left,
            p.near_min_factor
     FROM base b
     CROSS JOIN params p
@@ -204,7 +205,7 @@ SELECT row_number() OVER (
                         WHEN 'เกิน Max'     THEN 5
                         ELSE 6                          -- ไม่มีการใช้
                     END,
-                    months_left NULLS LAST,
+                    CASE WHEN avg_month > 0 THEN left_qty / avg_month END NULLS LAST,   -- ติดลบมาก่อน (เร่งด่วนสุด) แม้คอลัมน์แสดงผลจะว่าง
                     item_name)                                   AS "ลำดับ",
        department_name                                           AS "คลังย่อย",
        item_name                                                 AS "ชื่อรายการ",
