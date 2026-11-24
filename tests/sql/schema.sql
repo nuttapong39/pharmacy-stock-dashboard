@@ -62,7 +62,8 @@ CREATE TABLE stock_subdraw (
     department_id          integer,
     stock_subdraw_date     date,
     subdraw_cancel         char(1),
-    stock_subdraw_complete char(1)
+    stock_subdraw_complete char(1),
+    stock_subdraw_suspend  char(1)
 );
 
 CREATE TABLE stock_subdraw_list (

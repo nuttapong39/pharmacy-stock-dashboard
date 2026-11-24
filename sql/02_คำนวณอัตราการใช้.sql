@@ -95,6 +95,7 @@ pending AS (
       AND sd.stock_subdraw_date >= current_date - p.days
       AND COALESCE(sd.subdraw_cancel, 'N')         <> 'Y'
       AND COALESCE(sd.stock_subdraw_complete, 'N') <> 'Y'
+      AND COALESCE(sd.stock_subdraw_suspend, 'N') <> 'Y'   -- ใบที่พักไว้ ยังไม่ส่งของ ไม่นับ (ยืนยัน R3-4)
     GROUP BY 1, 2
 ),
 keys AS (
