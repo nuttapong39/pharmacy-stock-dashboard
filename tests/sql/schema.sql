@@ -37,16 +37,22 @@ CREATE TABLE stock_draw_item (
     stock_subdraw_list_id  integer
 );
 
-CREATE TABLE stock_draw_list (
-    stock_draw_list_id    integer PRIMARY KEY,
-    stock_draw_id         integer,
-    item_id_x             integer,
-    stock_draw_item_id    integer,
-    stock_draw_qty        numeric,
-    stock_draw_left_qty   numeric,
-    stock_draw_unitcost   numeric,
-    item_expire_date      date,
-    draw_cancel           char(1)
+-- ยอดตั้งต้นของคลังย่อย: ใบ manual (ตัดจ่ายด้วยมือ) — difference_qty = ยอดหลังตัดจ่าย (ผลสำรวจรอบ 8–10)
+CREATE TABLE stock_manual_head (
+    stock_manual_id integer PRIMARY KEY,
+    department_id   integer,
+    draw_date       date,
+    approve         char(1)
+);
+
+CREATE TABLE stock_manual_item (
+    stock_manual_item_id integer PRIMARY KEY,
+    stock_manual_id      integer,
+    item_id              integer,
+    item_qty             numeric,
+    remain_qty           numeric,
+    difference_qty       numeric,
+    unit_price           numeric
 );
 
 CREATE TABLE stock_opitemrece (
@@ -70,7 +76,8 @@ CREATE TABLE stock_subdraw_list (
     stock_subdraw_list_id integer PRIMARY KEY,
     stock_subdraw_id      integer,
     item_id               integer,
-    stock_subdraw_qty     integer
+    stock_subdraw_qty     integer,
+    stock_package_qty     numeric
 );
 
 -- บัญชีผู้ใช้ HOSxP (ใช้ทดสอบ login) — คอลัมน์ตามที่ IPD Overview ใช้อยู่จริง

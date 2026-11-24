@@ -9,7 +9,7 @@
 --     min_months / max_months : Min = ใช้เฉลี่ย 1 เดือน, Max = 3 เดือน (ตรงกับ Extra=1 / MaxCode=3)
 --
 --  ⚠️ ร่างแรก — สมมติฐานที่รอยืนยันด้วย 00_discovery_3.sql:
---     [A1] ยอดคงเหลือ = stock_draw_list.stock_draw_left_qty ของใบจ่ายเข้าคลังย่อย (R3-1)
+--     [A1] ✅ แก้แล้ว: ยอดคงเหลือ = ใบ manual ล่าสุด + เบิกเข้า − จ่ายผู้ป่วย (รอบ 8–10) — รอเทียบเลขหน้าจอ HOSxP
 --     [A2] qty ทุกตารางเป็นหน่วยย่อยเดียวกับ stock_item.item_unit (R3-5)
 --     [A3] draw_cancel = 'Y' คือยกเลิก (R3-3)
 --     [A4] "จ่ายออก" ตอนนี้นับเฉพาะ จ่ายผู้ป่วย (stock_opitemrece) — โอนออกรอผล R3-2
@@ -19,7 +19,7 @@
 --     - "เฉลี่ยต่อเดือน" ไม่ปัดเป็นทวีคูณ 30 (export ครึ่งหลังปัด)
 --     - Max/Min มีครบทุกรายการ (export ครึ่งหลังว่าง)
 --     - "ยอดรอจัดซื้อ" → "ยอดค้างเบิก" (คลังย่อยไม่ได้จัดซื้อเอง)
---     - Lot No./Exp. Date (ว่างใน export) → จำนวน Lot ที่เหลือ / วันหมดอายุใกล้สุด
+--     - ไม่มีข้อมูลรายล็อต/วันหมดอายุในฐานข้อมูลนี้ จึงไม่แสดงสองคอลัมน์นั้น
 --     - มูลค่ารวมทั้งคลัง ดูได้จาก 03_ตรวจเทียบกับ_export.sql
 -- =====================================================================================
 
@@ -32,34 +32,60 @@ WITH params AS (
     -- params:end
 ),
 
--- ยอดราย Lot ที่ยังเหลือในคลังย่อย [A1][A3]
-lots AS (
-    SELECT dr.department_id,
-           COALESCE(dl.item_id_x, di.item_id) AS item_id,
-           dl.stock_draw_qty                  AS recv_qty,
-           dl.stock_draw_left_qty             AS left_qty,
-           dl.stock_draw_unitcost             AS unit_cost,
-           dl.item_expire_date
-    FROM stock_draw_list dl
-    JOIN stock_draw dr           ON dr.stock_draw_id = dl.stock_draw_id
-    LEFT JOIN stock_draw_item di ON di.stock_draw_item_id = dl.stock_draw_item_id
+-- ยอดคงเหลือ = ยอดหลังตัดจ่ายในใบ manual ล่าสุดของคลังย่อย (difference_qty)
+--             + เบิกเข้าหลังวันนั้น (stock_draw_item) − จ่ายผู้ป่วยหลังวันนั้น (stock_opitemrece)
+-- ฐานข้อมูลนี้ไม่มีตารางยอดสำเร็จรูปหรือยอดรายล็อต (ผลสำรวจ docs/discovery รอบ 5–10)
+-- ติดลบได้ = จ่ายผู้ป่วยก่อนบันทึกรับเข้าระบบ (ไม่ปรับเป็น 0 เอง)
+anchor AS (
+    SELECT DISTINCT ON (h.department_id, mi.item_id)
+           h.department_id, mi.item_id,
+           h.draw_date       AS anchor_date,
+           mi.difference_qty AS base_qty,
+           mi.unit_price
+    FROM stock_manual_item mi
+    JOIN stock_manual_head h ON h.stock_manual_id = mi.stock_manual_id
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR h.department_id = p.department_id)
+      AND h.approve = 'Y'
+    ORDER BY h.department_id, mi.item_id, h.draw_date DESC, mi.stock_manual_id DESC
+),
+draw_in AS (
+    SELECT dr.department_id, di.item_id, sum(di.draw_qty)::numeric AS qty
+    FROM stock_draw_item di
+    JOIN stock_draw dr ON dr.stock_draw_id = di.stock_draw_id
+    LEFT JOIN anchor a ON a.department_id = dr.department_id AND a.item_id = di.item_id
     CROSS JOIN params p
     WHERE (p.department_id IS NULL OR dr.department_id = p.department_id)
       AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
-      AND COALESCE(dl.draw_cancel, 'N') <> 'Y'
-      AND dl.stock_draw_left_qty > 0
-),
-bal AS (
-    SELECT department_id, item_id,
-           sum(recv_qty)              AS recv_qty,      -- ยอดรับของ Lot ที่ยังเหลือ (แบบเดียวกับ export)
-           sum(left_qty)              AS left_qty,
-           sum(left_qty * unit_cost)  AS left_value,
-           count(*)                   AS lot_count,
-           min(item_expire_date)      AS nearest_expire
-    FROM lots
+      AND dr.stock_draw_date > COALESCE(a.anchor_date, DATE '1900-01-01')
     GROUP BY 1, 2
 ),
-
+disp_out AS (
+    SELECT o.department_id, o.item_id, sum(o.qty)::numeric AS qty
+    FROM stock_opitemrece o
+    LEFT JOIN anchor a ON a.department_id = o.department_id AND a.item_id = o.item_id
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
+      AND o.request_date > COALESCE(a.anchor_date, DATE '1900-01-01')
+    GROUP BY 1, 2
+),
+bal_keys AS (
+    SELECT department_id, item_id FROM anchor
+    UNION SELECT department_id, item_id FROM draw_in
+    UNION SELECT department_id, item_id FROM disp_out
+),
+bal AS (
+    SELECT k.department_id, k.item_id,
+           COALESCE(a.base_qty, 0) + COALESCE(r.qty, 0)                        AS recv_qty,   -- ยอดตั้งต้น + เบิกเข้า
+           COALESCE(a.base_qty, 0) + COALESCE(r.qty, 0) - COALESCE(d.qty, 0)   AS left_qty,
+           GREATEST(COALESCE(a.base_qty, 0) + COALESCE(r.qty, 0) - COALESCE(d.qty, 0), 0)
+               * COALESCE(a.unit_price, 0)                                     AS left_value,
+           (a.item_id IS NOT NULL)                                             AS has_base
+    FROM bal_keys k
+    LEFT JOIN anchor  a ON a.department_id = k.department_id AND a.item_id = k.item_id
+    LEFT JOIN draw_in r ON r.department_id = k.department_id AND r.item_id = k.item_id
+    LEFT JOIN disp_out d ON d.department_id = k.department_id AND d.item_id = k.item_id
+),
 -- จ่ายออก: จ่ายผู้ป่วย [A4]
 dispense AS (
     SELECT o.department_id, o.item_id, sum(o.qty)::numeric AS qty
@@ -106,7 +132,7 @@ pending AS (
 
 -- รวมเป็น 1 แถวต่อรายการต่อคลังย่อย (ตัดรายการที่คงเหลือ 0 และไม่มีการใช้)
 keys AS (
-    SELECT department_id, item_id FROM bal
+    SELECT department_id, item_id FROM bal WHERE left_qty <> 0
     UNION
     SELECT department_id, item_id FROM usage WHERE used_qty <> 0
 ),
@@ -120,8 +146,6 @@ base AS (
            COALESCE(b.recv_qty, 0)    AS recv_qty,
            COALESCE(b.left_qty, 0)    AS left_qty,
            COALESCE(b.left_value, 0)  AS left_value,
-           COALESCE(b.lot_count, 0)   AS lot_count,
-           b.nearest_expire,
            COALESCE(pd.pending_qty, 0) AS pending_qty,
            COALESCE(u.used_qty, 0)    AS used_qty,
            COALESCE(u.used_qty, 0) * 30.0 / p.days AS avg_month,   -- 90 วัน → ÷ 3
@@ -141,8 +165,6 @@ SELECT row_number() OVER (ORDER BY department_name, item_name) AS "ลำดั�
        item_name                                          AS "ชื่อรายการ",
        item_unit                                          AS "หน่วย",
        item_type_name                                     AS "ชนิด",
-       lot_count                                          AS "จำนวน Lot ที่เหลือ",
-       nearest_expire                                     AS "วันหมดอายุใกล้สุด",
        recv_qty                                           AS "ยอดรับ",
        left_qty                                           AS "ยอดคงเหลือ",
        round(left_value, 2)                               AS "มูลค่า",

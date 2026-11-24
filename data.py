@@ -29,7 +29,7 @@ C_VALUE = 'มูลค่าคงเหลือ'
 PLAN_COLUMNS = (C_NAME, C_UNIT, C_TYPE, C_STATUS, C_LEFT, C_PENDING, C_AVG_MONTH, C_MIN, C_MAX,
                 C_NEED, C_NEED_PACK, C_PACK, C_MONTHS_LEFT, C_USED, C_NOTE, C_VALUE)
 # 01 — ยอดคงเหลือแบบหน้าจอ HOSxP
-STOCK_COLUMNS = ('ชื่อรายการ', 'หน่วย', 'ชนิด', 'จำนวน Lot ที่เหลือ', 'วันหมดอายุใกล้สุด', 'ยอดรับ', 'ยอดคงเหลือ',
+STOCK_COLUMNS = ('ชื่อรายการ', 'หน่วย', 'ชนิด', 'ยอดรับ', 'ยอดคงเหลือ',
                  'มูลค่า', 'ยอดค้างเบิก', 'ใช้ได้อีก (เดือน)', 'Max', 'Min', 'อัตราการใช้ (90 วัน)', 'เฉลี่ยต่อเดือน')
 
 STATUS_ORDER = ('หมด', 'ต่ำกว่า Min', 'ใกล้ Min', 'เพียงพอ', 'เกิน Max', 'ไม่มีการใช้')
@@ -46,7 +46,7 @@ def summarize(plan_rows, urgent_limit=12):
     counts = {s: 0 for s in STATUS_ORDER}
     total_value = Decimal(0)
     need_items = 0
-    expiring = 0
+    negative = 0
     for r in plan_rows:
         status = r.get(C_STATUS)
         if status in counts:
@@ -54,8 +54,8 @@ def summarize(plan_rows, urgent_limit=12):
         total_value += Decimal(str(_num(r.get(C_VALUE))))
         if _num(r.get(C_NEED_PACK)) > 0:
             need_items += 1
-        if 'หมดอายุ' in (r.get(C_NOTE) or ''):
-            expiring += 1
+        if 'ยอดติดลบ' in (r.get(C_NOTE) or ''):
+            negative += 1
     urgent = [r for r in plan_rows if r.get(C_STATUS) in URGENT]          # SQL เรียงตามความเร่งด่วนอยู่แล้ว
     return {
         'total_items': len(plan_rows),
@@ -63,7 +63,7 @@ def summarize(plan_rows, urgent_limit=12):
         'status_class': STATUS_CLASS,
         'total_value': total_value,
         'need_items': need_items,
-        'expiring_items': expiring,
+        'negative_items': negative,
         'urgent': urgent[:urgent_limit],
         'urgent_total': len(urgent),
     }

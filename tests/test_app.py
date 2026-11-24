@@ -50,7 +50,7 @@ def test_item_names_are_html_escaped(logged, fake):
 def test_nulls_and_missing_values_do_not_crash(logged, fake):
     fake.plan_rows = [plan_row('X', 'เพียงพอ', **{'ใช้ได้อีก (เดือน)': None, 'Min stock': None,
                                                     'หน่วยบรรจุ': None, 'ชนิด': None})]
-    fake.stock_rows = [stock_row('X', **{'วันหมดอายุใกล้สุด': None, 'ใช้ได้อีก (เดือน)': None, 'ชนิด': None})]
+    fake.stock_rows = [stock_row('X', **{'ใช้ได้อีก (เดือน)': None, 'ชนิด': None})]
     assert logged.get('/').status_code == 200
 
 

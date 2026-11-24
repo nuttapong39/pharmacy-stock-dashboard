@@ -51,7 +51,6 @@ class Settings:
     max_months: Decimal
     near_min_factor: Decimal
     weeks_per_month: Decimal
-    expire_warn_days: int
     secret_key: str
     cache_seconds: int
     app_db_path: Path
@@ -68,7 +67,6 @@ class Settings:
             'max_months': self.max_months,
             'near_min_factor': self.near_min_factor,
             'weeks_per_month': self.weeks_per_month,
-            'expire_warn_days': self.expire_warn_days,
         }
 
     def hosxp_conninfo(self):
@@ -100,7 +98,6 @@ def load(env=None, dotenv_path=None):
         max_months=_dec(env, 'MAX_MONTHS', '3'),
         near_min_factor=_dec(env, 'NEAR_MIN_FACTOR', '1.2'),
         weeks_per_month=_dec(env, 'WEEKS_PER_MONTH', '4.345'),
-        expire_warn_days=_int(env, 'EXPIRE_WARN_DAYS', 90),
         secret_key=_text(env, 'SECRET_KEY'),
         cache_seconds=_int(env, 'CACHE_SECONDS', 300),
         app_db_path=db_path,

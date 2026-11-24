@@ -42,7 +42,7 @@ ALTER ROLE dash_ro SET statement_timeout = '10s';
 GRANT CONNECT ON DATABASE <ชื่อฐานข้อมูล> TO dash_ro;
 GRANT USAGE ON SCHEMA public TO dash_ro;
 GRANT SELECT ON stock_department, stock_item, stock_item_type, stock_item_unit,
-                stock_draw, stock_draw_item, stock_draw_list, stock_opitemrece,
+                stock_draw, stock_draw_item, stock_manual_head, stock_manual_item, stock_opitemrece,
                 stock_subdraw, stock_subdraw_list TO dash_ro;
 -- ตาราง officer: เฉพาะคอลัมน์ที่ใช้ตรวจ login (ไม่ให้อ่านคอลัมน์อื่นของบัญชีผู้ใช้)
 GRANT SELECT (officer_login_name, officer_name, officer_login_password,

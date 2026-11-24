@@ -50,7 +50,7 @@ def test_login_against_real_officer_table(client):
 def test_dashboard_renders_real_query_results(client):
     login(client)
     html = client.get('/').get_data(as_text=True)
-    for name in ('Acyclovir 400 mg', 'Ceftriaxone 1G', 'Para 500', 'Omeprazole 20mg', 'ORS', 'เซรุ่มงูเห่า'):
+    for name in ('Acyclovir 400 mg', 'Ceftriaxone 1G', 'Para 500', 'Omeprazole 20mg', 'ORS', 'เซรุ่มงูเห่า', 'ยาจ่ายก่อนรับเข้า'):
         assert name in html, name
     assert 'รายการอื่นของคลัง 2' not in html and 'ติดต่อ HOSxP ไม่ได้' not in html
     assert 'ภก.ทดสอบ' in html
@@ -68,7 +68,7 @@ def test_no_blank_cells_where_numbers_are_expected(client):
     login(client)
     html = client.get('/partials/live?bg=1').get_data(as_text=True)
     ceftriaxone = _row(html, 'Ceftriaxone 1G')
-    assert 'ต่ำกว่า Min' in ceftriaxone and '826' in ceftriaxone          # ควรเบิกเพิ่ม 826 (ไม่ใช่ 827)
+    assert 'ต่ำกว่า Min' in ceftriaxone and '850' in ceftriaxone          # ควรเบิกเพิ่ม 826 → ปัดบรรจุ 25 = 850
     para = _row(html, 'Para 500')
     assert 'หมด' in para and '300' in para and 'กล่อง ละ 100 tablet' in para
     acyclovir = _row(html, 'Acyclovir 400 mg')
@@ -83,8 +83,8 @@ def test_export_has_the_items_to_restock_in_urgency_order(client):
     header = {ws.cell(row=4, column=c).value: c for c in range(1, ws.max_column + 1)}
     rows = [(ws.cell(row=r_, column=header['ชื่อรายการ']).value, ws.cell(row=r_, column=header['ควรเบิกเพิ่ม (ปัดบรรจุ)']).value)
             for r_ in range(5, ws.max_row + 1)]
-    # หมด → ต่ำกว่า Min → ใกล้ Min ; ORS คงเหลือ 110 < Max 300 จึงควรเบิกเพิ่ม 190 ; Omeprazole/Acyclovir/เซรุ่ม ไม่ต้องเบิก
-    assert rows == [('Para 500', 300), ('Ceftriaxone 1G', 826), ('ORS', 190)]
+    # หมด (ติดลบก่อน) → ต่ำกว่า Min → ใกล้ Min ; ORS คงเหลือ 110 < Max 300 จึงควรเบิกเพิ่ม 190 ; Omeprazole/Acyclovir/เซรุ่ม ไม่ต้องเบิก
+    assert rows == [('ยาจ่ายก่อนรับเข้า', 80), ('Para 500', 300), ('Ceftriaxone 1G', 850), ('ORS', 190)]
 
 
 def test_the_app_changed_nothing_in_hosxp(client, db):
@@ -92,6 +92,6 @@ def test_the_app_changed_nothing_in_hosxp(client, db):
     login(client)
     client.get('/')
     client.get('/export/plan.xlsx')
-    assert h.fetch('SELECT count(*) AS n FROM stock_item')[0]['n'] == 7
+    assert h.fetch('SELECT count(*) AS n FROM stock_item')[0]['n'] == 8
     assert h.fetch('SELECT count(*) AS n FROM officer')[0]['n'] == 3
-    assert h.fetch('SELECT count(*) AS n FROM stock_draw_list')[0]['n'] == 12
+    assert h.fetch('SELECT count(*) AS n FROM stock_manual_item')[0]['n'] == 10

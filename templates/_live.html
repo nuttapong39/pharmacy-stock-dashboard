@@ -76,7 +76,7 @@
       <div class="kpi">{{ icon('stock') }}<div><span class="kpi-v">{{ summary.total_items|num }}</span><span class="kpi-l">รายการทั้งหมด</span></div></div>
       <div class="kpi">{{ icon('wallet') }}<div><span class="kpi-v">{{ summary.total_value|num(2) }}</span><span class="kpi-l">มูลค่าคงเหลือรวม (บาท)</span></div></div>
       <div class="kpi">{{ icon('plan') }}<div><span class="kpi-v">{{ summary.need_items|num }}</span><span class="kpi-l">รายการที่ควรเบิกเพิ่ม</span></div></div>
-      <div class="kpi">{{ icon('clock') }}<div><span class="kpi-v">{{ summary.expiring_items|num }}</span><span class="kpi-l">มี Lot ใกล้หมดอายุ</span></div></div>
+      <div class="kpi">{{ icon('alert') }}<div><span class="kpi-v">{{ summary.negative_items|num }}</span><span class="kpi-l">ยอดติดลบ (ยังไม่รับเข้าระบบ)</span></div></div>
     </div>
   </section>
 
@@ -120,7 +120,7 @@
       <table class="grid" id="stock-table">
         <thead><tr>
           <th>ชื่อรายการ</th>{% if multi_dept %}<th>คลังย่อย</th>{% endif %}
-          <th class="r">Lot ที่เหลือ</th><th>หมดอายุใกล้สุด</th><th class="r">ยอดรับ</th><th class="r">ยอดคงเหลือ</th>
+          <th class="r">ยอดรับ</th><th class="r">ยอดคงเหลือ</th>
           <th class="r">มูลค่า</th><th class="r">ค้างเบิก</th><th class="r">ใช้ได้อีก (เดือน)</th>
           <th class="r">Max</th><th class="r">Min</th><th class="r">ใช้ {{ days }} วัน</th><th class="r">เฉลี่ย/เดือน</th>
         </tr></thead>
@@ -132,8 +132,6 @@
               <span class="sub">{{ r['หน่วย'] }}{% if r['ชนิด'] %} · {{ r['ชนิด'] }}{% endif %}</span>
             </td>
             {% if multi_dept %}<td class="muted" data-label="คลังย่อย">{{ r['คลังย่อย'] }}</td>{% endif %}
-            <td class="r" data-label="Lot ที่เหลือ">{{ r['จำนวน Lot ที่เหลือ']|num }}</td>
-            <td data-label="หมดอายุใกล้สุด">{{ r['วันหมดอายุใกล้สุด']|thdate }}</td>
             <td class="r" data-label="ยอดรับ">{{ r['ยอดรับ']|num }}</td>
             <td class="r strong" data-label="ยอดคงเหลือ">{{ r['ยอดคงเหลือ']|num }}</td>
             <td class="r" data-label="มูลค่า">{{ r['มูลค่า']|num(2) }}</td>
