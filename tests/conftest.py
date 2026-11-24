@@ -15,8 +15,7 @@ def queries():
 def settings(tmp_path):
     return config.load(env={
         'SECRET_KEY': 'test-secret', 'APP_DB_PATH': str(tmp_path / 'app.sqlite'),
-       
-        'CACHE_SECONDS': '300',
+        'CACHE_SECONDS': '300', 'ADMIN_LOGINS': 'admin1',
     })
 
 
@@ -26,6 +25,8 @@ def fake(queries):
         'pharm1': {'name': 'ภก.ทดสอบ', 'md5': md5_upper('s3cret!'), 'password': ''},
         'plain1': {'name': 'คุณธรรมดา', 'md5': '', 'password': 'plainpw'},
         'gone': {'name': 'ลาออกแล้ว', 'md5': md5_upper('x'), 'active': False},
+        'admin1': {'name': 'ผู้ดูแลระบบ', 'md5': md5_upper('adminpw'), 'password': ''},
+        'editor1': {'name': 'ภก.แก้ค่า', 'md5': md5_upper('editorpw'), 'password': ''},
     })
 
 

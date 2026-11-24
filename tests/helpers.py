@@ -8,21 +8,44 @@ from hosxp import HosxpError, assert_select_only
 ORIGIN = {'Origin': 'http://localhost'}          # เบราว์เซอร์ส่ง Origin มากับ POST เสมอ (test client ไม่ส่งให้เอง)
 
 
+def _unlike(pattern):
+    """กลับ pattern ของ LIKE ที่แอปสร้าง (%คำค้น% โดย escape \\ % _ ด้วย \\) เป็นคำค้นตัวพิมพ์เล็ก"""
+    text = pattern[1:] if pattern.startswith('%') else pattern
+    if text.endswith('%') and not text.endswith('\\%'):
+        text = text[:-1]
+    out, i = '', 0
+    while i < len(text):
+        if text[i] == '\\' and i + 1 < len(text):
+            out, i = out + text[i + 1], i + 2
+        else:
+            out, i = out + text[i], i + 1
+    return out.lower()
+
+
 def md5_upper(text):
     return hashlib.md5(text.encode('utf-8')).hexdigest().upper()
 
 
-def plan_row(name='Acyclovir 400 mg', status='เพียงพอ', left=854, need=0, **kw):
+def fact_row(name='Acyclovir 400 mg', left=854, used=699, days=90, pending=0, price=1.6, pack=None, **kw):
+    """แถวข้อเท็จจริงที่ sql/02 ส่งมา (planning.py เป็นคนคำนวณสถานะ/ควรเบิก)"""
     row = {
-        'ลำดับ': 1, 'คลังย่อย': 'ห้องจ่ายยา', 'ชื่อรายการ': name, 'หน่วย': 'tablet', 'ชนิด': 'เวชภัณฑ์ยา',
-        'ยอดใช้ 90 วัน': 699, 'จำนวนวันที่มีข้อมูล': 90, 'ยอดคงเหลือปัจจุบัน': left, 'ยอดค้างเบิก': 0, 'ใช้เฉลี่ย/เดือน': Decimal('233.00'),
-        'ใช้เฉลี่ย/สัปดาห์': Decimal('53.63'), 'Min stock': Decimal('233.00'), 'Max stock': Decimal('699.00'),
-        'ควรเบิกเพิ่ม (หน่วย)': Decimal(need), 'ควรเบิกเพิ่ม (ปัดบรรจุ)': Decimal(need),
-        'หน่วยบรรจุ': None, 'ใช้ได้อีก (เดือน)': Decimal('3.66'), 'สถานะสต็อก': status, 'หมายเหตุ': '',
-        'มูลค่าคงเหลือ': Decimal('1366.40'),
+        'คลังย่อย': 'ห้องจ่ายยา', 'ชื่อรายการ': name, 'หน่วย': 'tablet', 'ชนิด': 'เวชภัณฑ์ยา',
+        'ยอดคงเหลือ': Decimal(left), 'ยอดค้างเบิก': Decimal(pending), 'ยอดใช้': Decimal(used), 'จำนวนวันที่มีข้อมูล': days,
+        'ราคาต่อหน่วย': None if price is None else Decimal(str(price)), 'ขนาดบรรจุ': None if pack is None else Decimal(pack),
+        'ชื่อแพ็ค': None, 'มียอดตั้งต้น': True,
     }
     row.update(kw)
     return row
+
+
+# ใช้ 100/สัปดาห์ (400 ใน 28 วัน) → เป้าหมาย 300 ตามค่ามาตรฐาน (รอบ 2 + สำรอง 1)
+def status_facts():
+    return [fact_row('หมดของ', left=0, used=400, days=28),
+            fact_row('วิกฤตมาก', left=50, used=400, days=28),
+            fact_row('ควรเบิกนะ', left=200, used=400, days=28),
+            fact_row('เพียงพอจ้า', left=500, used=400, days=28),
+            fact_row('เกินคลังนี้', left=1500, used=400, days=28),
+            fact_row('ไม่ได้ใช้เลย', left=40, used=0, days=28)]
 
 
 def stock_row(name='Acyclovir 400 mg', **kw):
@@ -41,10 +64,10 @@ def stock_row(name='Acyclovir 400 mg', **kw):
 class FakeHosxp:
     """แทน hosxp.Hosxp: ตอบตามข้อความ SQL ที่แอปส่งมา (ไม่ต่อ DB จริง)"""
 
-    def __init__(self, queries, plan_rows=None, stock_rows=None, officers=None):
+    def __init__(self, queries, fact_rows=None, stock_rows=None, officers=None):
         self.plan_text = queries[data_mod.PLAN_QUERY].text
         self.stock_text = queries[data_mod.STOCK_QUERY].text
-        self.plan_rows = plan_rows if plan_rows is not None else [plan_row()]
+        self.fact_rows = fact_rows if fact_rows is not None else [fact_row()]
         self.stock_rows = stock_rows if stock_rows is not None else [stock_row()]
         # login → {'name', 'password' (ไม่เข้ารหัส), 'md5', 'active'}
         self.officers = officers or {}
@@ -60,9 +83,13 @@ class FakeHosxp:
         if self.down:
             raise HosxpError('down')
         if sql == self.plan_text:
-            return list(self.plan_rows)
+            return list(self.fact_rows)
         if sql == self.stock_text:
             return list(self.stock_rows)
+        if 'ILIKE' in sql:                                   # ค้นหา officer (หน้าสิทธิ์ผู้ใช้): pattern = %คำค้น% (escape \ % _)
+            needle = _unlike((params or {}).get('q', ''))
+            return [{'login': k, 'name': o['name']} for k, o in sorted(self.officers.items())
+                    if o.get('active', True) and (needle in k.lower() or needle in o['name'].lower())]
         if 'FROM officer' in sql:
             o = self.officers.get((params or {}).get('login'))
             if not o or not o.get('active', True):

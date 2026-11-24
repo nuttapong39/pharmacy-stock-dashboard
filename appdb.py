@@ -1,4 +1,7 @@
-"""SQLite ของแอปเอง (นับรหัสผิดต่อ IP) — แอปไม่เขียนอะไรลง HOSxP (ADR 0001)"""
+"""SQLite ของแอปเอง — แอปไม่เขียนอะไรลง HOSxP (ADR 0001)
+
+เก็บ: นับรหัสผิดต่อ IP · ค่ามาตรฐานการวางแผนเบิก + ประวัติ · สิทธิ์ผู้ใช้ + ประวัติ (ADR 0004)
+"""
 import sqlite3
 from pathlib import Path
 
@@ -9,15 +12,46 @@ def connect(path):
     return conn
 
 
+SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS login_attempts (
+           ip           TEXT PRIMARY KEY,
+           failures     INTEGER NOT NULL,
+           locked_until REAL    NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS app_settings (
+           key        TEXT PRIMARY KEY,
+           value      TEXT NOT NULL,
+           updated_by TEXT NOT NULL,
+           updated_at REAL NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS settings_history (
+           id         INTEGER PRIMARY KEY AUTOINCREMENT,
+           key        TEXT NOT NULL,
+           old_value  TEXT,
+           new_value  TEXT NOT NULL,
+           changed_by TEXT NOT NULL,
+           changed_at REAL NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS user_roles (
+           login      TEXT PRIMARY KEY,
+           role       TEXT NOT NULL,
+           name       TEXT,
+           granted_by TEXT NOT NULL,
+           granted_at REAL NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS role_history (
+           id         INTEGER PRIMARY KEY AUTOINCREMENT,
+           login      TEXT NOT NULL,
+           old_role   TEXT,
+           new_role   TEXT,
+           changed_by TEXT NOT NULL,
+           changed_at REAL NOT NULL)""",
+)
+
+
 def init(path):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     conn = connect(path)
     try:
         conn.execute('PRAGMA journal_mode=WAL')
-        conn.execute("""CREATE TABLE IF NOT EXISTS login_attempts (
-                            ip           TEXT PRIMARY KEY,
-                            failures     INTEGER NOT NULL,
-                            locked_until REAL    NOT NULL)""")
+        for statement in SCHEMA:
+            conn.execute(statement)
         conn.commit()
     finally:
         conn.close()

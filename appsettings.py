@@ -1,0 +1,94 @@
+"""ค่ามาตรฐานการวางแผนเบิก — เก็บใน SQLite ของแอป (ไม่ใช่ HOSxP) มีผลกับทุกคน พร้อมประวัติ ใคร/เมื่อไร/ค่าเดิม→ใหม่
+
+ค่าที่ยังไม่เคยบันทึกใช้ค่าเริ่มต้นจาก .env (config.py) · ค่าทดลองบนหน้าจอไม่ผ่านที่นี่ (planning.parse_trial)
+"""
+import time
+from dataclasses import replace
+from decimal import Decimal, InvalidOperation
+
+import appdb
+from planning import PlanParams
+
+KEYS = ('cycle_weeks', 'reserve_weeks', 'overstock_weeks', 'show_minmax', 'min_months', 'max_months')
+LABELS = {
+    'cycle_weeks': 'รอบการเบิก (สัปดาห์)', 'reserve_weeks': 'สัปดาห์สำรอง', 'overstock_weeks': 'เกณฑ์เกินคลัง (สัปดาห์)',
+    'show_minmax': 'แสดงคอลัมน์ Min/Max คู่กัน', 'min_months': 'Min (เดือน)', 'max_months': 'Max (เดือน)',
+}
+
+
+def _to_text(key, value):
+    if key == 'show_minmax':
+        return '1' if value else '0'
+    return format(Decimal(value).normalize(), 'f')
+
+
+class PlanSettings:
+    def __init__(self, settings, clock=time.time):
+        self.settings = settings
+        self._clock = clock
+
+    def defaults(self):
+        s = self.settings
+        return PlanParams(cycle_weeks=s.plan_cycle_weeks, reserve_weeks=s.plan_reserve_weeks,
+                          overstock_weeks=s.plan_overstock_weeks, show_minmax=s.plan_show_minmax,
+                          min_months=s.min_months, max_months=s.max_months)
+
+    def _stored(self):
+        conn = appdb.connect(self.settings.app_db_path)
+        try:
+            return {r['key']: r for r in conn.execute('SELECT key, value, updated_by, updated_at FROM app_settings')}
+        finally:
+            conn.close()
+
+    def current(self):
+        """ค่ามาตรฐานที่ใช้อยู่ = ค่าที่บันทึกไว้ ทับค่าเริ่มต้นจาก .env (ค่าในฐานที่อ่านไม่ได้ถูกข้าม)"""
+        params = self.defaults()
+        values = {}
+        for key, row in self._stored().items():
+            if key not in KEYS:
+                continue
+            try:
+                values[key] = (row['value'] == '1') if key == 'show_minmax' else Decimal(row['value'])
+            except InvalidOperation:
+                continue
+        return replace(params, **values)
+
+    def last_update(self):
+        """(login, เวลา) ของการแก้ครั้งล่าสุด หรือ None ถ้ายังไม่เคยแก้"""
+        stored = self._stored()
+        if not stored:
+            return None
+        latest = max(stored.values(), key=lambda r: r['updated_at'])
+        return latest['updated_by'], latest['updated_at']
+
+    def save(self, params, login):
+        """บันทึกค่ามาตรฐาน คืนรายการ key ที่เปลี่ยนจริง — ไม่เปลี่ยนก็ไม่เขียนประวัติ"""
+        old = self.current()
+        now = self._clock()
+        changed = []
+        conn = appdb.connect(self.settings.app_db_path)
+        try:
+            conn.execute('BEGIN IMMEDIATE')
+            for key in KEYS:
+                before, after = _to_text(key, getattr(old, key)), _to_text(key, getattr(params, key))
+                if before == after:
+                    continue
+                conn.execute('INSERT INTO app_settings (key, value, updated_by, updated_at) VALUES (?,?,?,?) '
+                             'ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_by=excluded.updated_by, '
+                             'updated_at=excluded.updated_at', (key, after, login, now))
+                conn.execute('INSERT INTO settings_history (key, old_value, new_value, changed_by, changed_at) VALUES (?,?,?,?,?)',
+                             (key, before, after, login, now))
+                changed.append(key)
+            conn.commit()
+        finally:
+            conn.close()
+        return changed
+
+    def history(self, limit=20):
+        conn = appdb.connect(self.settings.app_db_path)
+        try:
+            rows = conn.execute('SELECT key, old_value, new_value, changed_by, changed_at FROM settings_history '
+                                'ORDER BY id DESC LIMIT ?', (limit,)).fetchall()
+        finally:
+            conn.close()
+        return [dict(r, label=LABELS.get(r['key'], r['key'])) for r in rows]

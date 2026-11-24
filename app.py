@@ -1,19 +1,23 @@
-"""Flask app: หน้าเว็บ + HTMX partials + export"""
+"""Flask app: หน้าเว็บ + HTMX partials + ตั้งค่า/สิทธิ์ + export"""
 from datetime import date, datetime
 
-from flask import Flask, Response, abort, render_template, request
+from flask import Flask, Response, abort, redirect, render_template, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import appdb
+import appsettings
 import auth as auth_mod
 import config
 import data as data_mod
 import export
+import permissions as perm_mod
+import planning
 import sqlfiles
 from cache import QueryCache
 from hosxp import Hosxp, HosxpError
 
 ERROR_TEXT = 'ติดต่อ HOSxP ไม่ได้ในขณะนี้ — ระบบจะลองใหม่อัตโนมัติ'
+DEFAULT_DEPARTMENT_LABEL = 'คลังย่อยห้องจ่ายยา'
 
 
 def fmt_num(value, decimals=0):
@@ -31,6 +35,21 @@ def fmt_date(value):
     return '–' if value in (None, '') else str(value)
 
 
+def fmt_plain(value):
+    """ตัวเลขในช่องกรอก: 2 ไม่ใช่ 2.0 / 0.5 ไม่ใช่ 0.50"""
+    try:
+        return format(value.normalize(), 'f')
+    except AttributeError:
+        return str(value)
+
+
+def bar_rows(pairs):
+    """[(ป้าย, ค่า, คลาสสี, ข้อความค่า)] → แถวกราฟแท่งแนวนอน (ความกว้างเป็นเปอร์เซ็นต์ของค่าสูงสุด)"""
+    top = max((v for _, v, _, _ in pairs), default=0)
+    return [{'label': label, 'cls': cls, 'text': text, 'pct': round(float(v) * 100 / float(top), 1) if top else 0}
+            for label, v, cls, text in pairs]
+
+
 def create_app(settings=None, hosxp=None, queries=None):
     settings = settings or config.load()
     if not settings.secret_key:
@@ -40,38 +59,65 @@ def create_app(settings=None, hosxp=None, queries=None):
     queries = queries or sqlfiles.load_dir(config.SQL_DIR)
     data = data_mod.Data(settings, hosxp, queries, QueryCache(ttl=settings.cache_seconds))
     auth = auth_mod.Auth(settings, hosxp)
+    plan_settings = appsettings.PlanSettings(settings)
+    perms = perm_mod.Permissions(settings, hosxp)
 
     app = Flask(__name__)
     if settings.trust_proxy:                       # อยู่หลัง nginx → ใช้ IP ผู้ใช้จริงจาก X-Forwarded-For
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     app.jinja_env.filters['num'] = fmt_num
+    app.jinja_env.filters['plain'] = fmt_plain
     app.jinja_env.filters['thdate'] = fmt_date
     app.jinja_env.filters['thdatetime'] = lambda ts: export.thai_datetime(ts)
     auth_mod.install(app, auth)
 
+    @app.context_processor
+    def _permission_context():
+        login = session.get('login')
+        return {'can_edit_settings': perms.can_edit_settings(login), 'is_admin': perms.is_admin(login)}
+
+    def plan_inputs():
+        """ค่ามาตรฐาน (บันทึกในแอป) + ค่าทดลองจาก query string → (มาตรฐาน, ที่ใช้, ข้อผิดพลาด, เป็นค่าทดลองไหม)"""
+        standard = plan_settings.current()
+        params, errors, is_trial = planning.parse_trial(request.args, standard)
+        return standard, params, errors, is_trial
+
     def live_context():
         """ข้อมูลของส่วนที่รีเฟรชอัตโนมัติ — HOSxP ล่มโดยไม่มีข้อมูลเก่า → แสดงข้อความ ไม่ใช่ 500"""
+        standard, params, errors, is_trial = plan_inputs()
+        base = {'standard': standard, 'params': params, 'param_errors': errors, 'is_trial': is_trial,
+                'param_warnings': planning.check_params(params)}
         try:
-            plan, stock = data.plan(), data.stock()
+            facts, stock = data.facts(), data.stock()
         except HosxpError:
-            return {'error': ERROR_TEXT, 'summary': None}
-        ctx = {
+            return {**base, 'error': ERROR_TEXT, 'summary': None}
+        rows = planning.plan_rows(facts.rows, params)
+        summary = planning.summarize(rows)
+        by_status = summary['by_status']
+        return {
+            **base,
             'error': None,
-            'stale': plan.stale or stock.stale,
-            'fetched_at': min(plan.fetched_at, stock.fetched_at),
-            'plan_rows': plan.rows,
+            'stale': facts.stale or stock.stale,
+            'fetched_at': min(facts.fetched_at, stock.fetched_at),
+            'plan_rows': rows,
             'stock_rows': stock.rows,
-            'summary': data_mod.summarize(plan.rows),
-            'status_order': data_mod.STATUS_ORDER,
-            'status_class': data_mod.STATUS_CLASS,
-            'department_label': (plan.rows[0].get('คลังย่อย') if plan.rows and plan.rows[0].get('คลังย่อย')
-                                 else 'คลังย่อยห้องจ่ายยา'),
+            'summary': summary,
+            'status_order': planning.STATUS_ORDER,
+            'status_class': planning.STATUS_CLASS,
+            'charts': {
+                'status_count': bar_rows([(b['status'], b['count'], 'st-' + b['cls'], fmt_num(b['count'])) for b in by_status]),
+                'top_value': bar_rows([(r[planning.C_NAME], r[planning.C_NEED_VALUE], 'bar-brand',
+                                        fmt_num(r[planning.C_NEED_VALUE])) for r in summary['top_value']]),
+                'status_value': bar_rows([(b['status'], b['stock_value'], 'st-' + b['cls'], fmt_num(b['stock_value']))
+                                          for b in by_status]),
+            },
+            'department_label': (facts.rows[0].get(planning.F_DEPT) if facts.rows and facts.rows[0].get(planning.F_DEPT)
+                                 else DEFAULT_DEPARTMENT_LABEL),
             # จำนวนวันที่มีข้อมูลการจ่ายจริง (ระบบใหม่อาจยังไม่ถึง settings.days) — ใช้แสดงบนหน้าจอ
-            'days': data_mod.data_days(plan.rows, settings.days),
+            'days': data_mod.data_days(facts.rows, settings.days),
             # DEPARTMENT_ID ว่าง = ทุกคลังย่อย → SQL แยกแถวต่อคลัง จึงต้องมีคอลัมน์บอกว่าแถวไหนของคลังไหน
-            'multi_dept': len({r.get('คลังย่อย') for r in plan.rows}) > 1,
+            'multi_dept': len({r.get(planning.F_DEPT) for r in facts.rows}) > 1,
         }
-        return ctx
 
     @app.get('/')
     def dashboard():
@@ -83,15 +129,83 @@ def create_app(settings=None, hosxp=None, queries=None):
 
     @app.get('/export/plan.xlsx')
     def export_plan():
+        standard, params, errors, is_trial = plan_inputs()
+        if errors:
+            abort(400)
         try:
-            plan = data.plan()
+            facts = data.facts()
         except HosxpError:
             abort(503)
-        label = plan.rows[0].get('คลังย่อย') if plan.rows and plan.rows[0].get('คลังย่อย') else 'คลังย่อยห้องจ่ายยา'
-        body = export.plan_workbook(plan.rows, label, plan.fetched_at)
-        stamp = datetime.fromtimestamp(plan.fetched_at).strftime('%Y%m%d-%H%M')
+        rows = planning.plan_rows(facts.rows, params)
+        summary = planning.summarize(rows)
+        label = (facts.rows[0].get(planning.F_DEPT) if facts.rows and facts.rows[0].get(planning.F_DEPT)
+                 else DEFAULT_DEPARTMENT_LABEL)
+        body = export.plan_workbook(rows, summary, params, standard, label, facts.fetched_at,
+                                    data_mod.data_days(facts.rows, settings.days))
+        stamp = datetime.fromtimestamp(facts.fetched_at).strftime('%Y%m%d-%H%M')
         return Response(body, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                         headers={'Content-Disposition': f'attachment; filename="stock-plan-{stamp}.xlsx"'})
+
+    # ── ตั้งค่า (ค่ามาตรฐานการวางแผนเบิก) ─────────────────────────────
+    def settings_context(params=None, errors=None, saved=False):
+        params = params or plan_settings.current()
+        return {'params': params, 'errors': errors or [], 'saved': saved, 'warnings': planning.check_params(params),
+                'last_update': plan_settings.last_update(), 'history': plan_settings.history(),
+                'defaults_env': plan_settings.defaults(), 'fields': appsettings.LABELS}
+
+    @app.get('/settings')
+    def settings_page():
+        return render_template('settings.html', **settings_context(saved=request.args.get('saved') == '1'))
+
+    @app.post('/settings')
+    def settings_save():
+        login = session.get('login')
+        if not perms.can_edit_settings(login):
+            abort(403)
+        params, errors = planning.parse_settings(request.form, plan_settings.current())
+        if errors:                                       # คำเตือน (check_params) บันทึกได้ — error ช่วงค่าเท่านั้นที่ห้าม
+            return render_template('settings.html', **settings_context(params, errors)), 400
+        plan_settings.save(params, login)
+        return redirect(url_for('settings_page', saved=1))
+
+    # ── สิทธิ์ผู้ใช้ (เฉพาะผู้ดูแลระบบ) ─────────────────────────────
+    def require_admin():
+        if not perms.is_admin(session.get('login')):
+            abort(403)
+
+    def permissions_context(query='', message=None, error=None):
+        return {'roles': perms.list_roles(), 'history': perms.history(), 'role_labels': perm_mod.ROLE_LABELS,
+                'query': query, 'found': _search(query), 'message': message, 'error': error}
+
+    def _search(query):
+        try:
+            return perms.search_officers(query)
+        except HosxpError:
+            return []
+
+    @app.get('/permissions')
+    def permissions_page():
+        require_admin()
+        return render_template('permissions.html', **permissions_context(request.args.get('q', '')))
+
+    @app.post('/permissions')
+    def permissions_save():
+        require_admin()
+        login = session.get('login')
+        action = request.form.get('action')
+        target = request.form.get('login', '')
+        try:
+            if action == 'grant':
+                changed = perms.grant(target, request.form.get('role'), login)
+                message = 'เพิ่มสิทธิ์แล้ว' if changed else 'ผู้ใช้นี้มีสิทธิ์นี้อยู่แล้ว'
+            elif action == 'revoke':
+                changed = perms.revoke(target, login)
+                message = 'ถอนสิทธิ์แล้ว' if changed else 'ผู้ใช้นี้ไม่มีสิทธิ์ที่เพิ่มไว้'
+            else:
+                abort(400)
+        except perm_mod.RoleError as exc:
+            return render_template('permissions.html', **permissions_context(error=str(exc))), 400
+        return render_template('permissions.html', **permissions_context(message=message))
 
     @app.get('/healthz')
     def healthz():
@@ -108,6 +222,10 @@ def create_app(settings=None, hosxp=None, queries=None):
                                 "script-src 'self'; frame-ancestors 'none'")
         return resp
 
+    @app.errorhandler(400)
+    def bad_request(_):
+        return render_template('error.html', code=400, message='คำขอไม่ถูกต้อง (ค่าที่ส่งมาอยู่นอกช่วงที่กำหนด)'), 400
+
     @app.errorhandler(403)
     def forbidden(_):
         return render_template('error.html', code=403, message='ไม่มีสิทธิ์เข้าถึงหน้านี้'), 403
@@ -120,5 +238,6 @@ def create_app(settings=None, hosxp=None, queries=None):
     def unavailable(_):
         return render_template('error.html', code=503, message=ERROR_TEXT), 503
 
-    app.extensions['pharmacy'] = {'data': data, 'auth': auth, 'settings': settings}
+    app.extensions['pharmacy'] = {'data': data, 'auth': auth, 'settings': settings, 'plan_settings': plan_settings,
+                                  'permissions': perms}
     return app

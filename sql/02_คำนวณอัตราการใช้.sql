@@ -1,34 +1,23 @@
 -- =====================================================================================
 --  02_คำนวณอัตราการใช้.sql
---  แทน sheet "คำนวณอัตราการใช้" — วางแผนเบิกจากคลังหลัก แบบ Real-Time
+--  ข้อเท็จจริงรายยาสำหรับ "วางแผนเบิก" — Real-Time จากคลังย่อย (แทน sheet THOSxPInventoryStockDepartmentI ที่ต้อง export มือ)
 --  HOSxP PostgreSQL 15 · รันบน Slave .119 (read-only) · SELECT ล้วน · ไม่มีข้อมูลผู้ป่วย
 --
---  ใช้ CTE ชุดเดียวกับ 01_THOSxPInventoryStockDepartmentI.sql (ถ้าแก้ตรรกะ ต้องแก้ทั้ง 2 ไฟล์ + 03)
+--  ไฟล์นี้ส่งเฉพาะ "ข้อเท็จจริง" ต่อรายการต่อคลังย่อย: ยอดคงเหลือ ยอดค้างเบิก ยอดใช้ จำนวนวันที่มีข้อมูล ราคา ขนาดบรรจุ
+--  การคำนวณแผน (ใช้เฉลี่ย/สัปดาห์ เป้าหมายคงคลัง ควรเบิกเพิ่ม สถานะ มูลค่า ABC) ทำใน planning.py
+--  เพราะผู้ใช้ปรับรอบการเบิก/สัปดาห์สำรอง/เกณฑ์เกินคลังบนหน้าจอแล้วต้องเห็นผลทันทีโดยไม่ถาม HOSxP ซ้ำ (ADR 0003)
+--
+--  ใช้ CTE ชุดเดียวกับ 01_THOSxPInventoryStockDepartmentI.sql (ถ้าแก้ตรรกะยอดคงเหลือ/ค้างเบิก ต้องแก้ทั้ง 01 02 และ 03)
 --  นิยามคำทั้งหมดอยู่ใน CONTEXT.md
 --
---  ✅ แก้จุดผิดของ sheet เดิม: sheet เดิมเอา "ยอดใช้ 90 วัน" หาร 1 เดือน → ค่าเกินจริง 3 เท่า
---     ที่นี่ ใช้เฉลี่ย/เดือน = ยอดใช้ ÷ จำนวนวันที่มีข้อมูลจริง (ไม่เกิน 90) × 30
---     (ระบบเริ่มบันทึกการจ่ายไม่ถึง 90 วัน — หาร 90 ตรง ๆ จะต่ำกว่าจริง)
---
---  สถานะสต็อก (คิดจากยอดคงเหลือเท่านั้น ไม่รวมค้างเบิก):
---     ไม่มีการใช้  = ไม่มีการจ่ายใน 90 วัน (แต่ยังมีของ)
---     หมด         = คงเหลือ ≤ 0
---     ต่ำกว่า Min  = คงเหลือ < Min
---     ใกล้ Min     = คงเหลือ ≤ Min × 1.2
---     เกิน Max     = คงเหลือ > Max
---     เพียงพอ      = นอกเหนือจากข้างบน
---
---  ยอดคงเหลือ [A1] และขนาดบรรจุ [A6] แก้ตามผลสำรวจจริงแล้ว — ดูหัวไฟล์ 01 · รอเทียบเลขหน้าจอ HOSxP
+--  ยอดใช้ = จ่ายผู้ป่วยย้อนหลัง days วัน · จำนวนวันที่มีข้อมูล = นับจากวันจ่ายแรกของคลังนั้น ไม่เกิน days
+--  (ระบบเริ่มบันทึกการจ่าย 16 ต.ค. 2569 — หารด้วย 90 ตรง ๆ จะต่ำกว่าจริง)
 -- =====================================================================================
 
 WITH params AS (
     -- params:begin
     SELECT 1::int         AS department_id,     -- ⚙️ NULL = ทุกคลังย่อย
-           90::int        AS days,              -- ⚙️
-           1.0::numeric   AS min_months,        -- ⚙️
-           3.0::numeric   AS max_months,        -- ⚙️
-           1.2::numeric   AS near_min_factor,   -- ⚙️ "ใกล้ Min" = ไม่เกิน Min × ค่านี้
-           4.345::numeric AS weeks_per_month    -- ⚙️
+           90::int        AS days               -- ⚙️
     -- params:end
 ),
 
@@ -158,12 +147,11 @@ base AS (
            COALESCE(pk.pack_qty, NULLIF(si.item_unit_qty, 0)) AS pack_qty,   -- [A6] ขนาดบรรจุจากใบเบิกล่าสุด (qty ÷ จำนวนแพ็ค)
            t.item_type_name,
            COALESCE(b.left_qty, 0)      AS left_qty,
-           COALESCE(b.left_value, 0)    AS left_value,
-           COALESCE(b.has_base, false) AS has_base,
+           COALESCE(b.has_base, false)  AS has_base,
+           a.unit_price                 AS unit_price,        -- ราคาต่อหน่วยจากใบ manual ล่าสุดที่อนุมัติ (ไม่มี = ไม่ทราบราคา)
            COALESCE(pd.pending_qty, 0)  AS pending_qty,
            COALESCE(u.used_qty, 0)      AS used_qty,
-           COALESCE(ds.data_days, p.days)                          AS data_days,
-           COALESCE(u.used_qty, 0) * 30.0 / COALESCE(ds.data_days, p.days) AS avg_month
+           COALESCE(ds.data_days, p.days) AS data_days
     FROM keys k
     CROSS JOIN params p
     LEFT JOIN data_span ds        ON ds.department_id = k.department_id
@@ -172,79 +160,22 @@ base AS (
     LEFT JOIN stock_item_type t   ON t.item_type = si.item_type
     LEFT JOIN stock_department d  ON d.department_id = k.department_id
     LEFT JOIN bal b               ON b.department_id = k.department_id AND b.item_id = k.item_id
+    LEFT JOIN anchor a            ON a.department_id = k.department_id AND a.item_id = k.item_id
     LEFT JOIN usage u             ON u.department_id = k.department_id AND u.item_id = k.item_id
     LEFT JOIN pending pd          ON pd.department_id = k.department_id AND pd.item_id = k.item_id
-),
--- ───────────── ส่วนคำนวณของ sheet "คำนวณอัตราการใช้" ─────────────
-calc AS (
-    SELECT b.*,
-           b.avg_month / p.weeks_per_month                          AS avg_week,
-           -- Min/Max คูณก่อนหารเสมอ: ถ้าใช้ (ยอดใช้ ÷ 3) × 3 จะเหลือเศษ 998.000…001 แล้ว ceil ปัด "ควรเบิกเพิ่ม" เกินจริง 1 หน่วย
-           b.used_qty * 30.0 * p.min_months / b.data_days           AS min_stock,
-           b.used_qty * 30.0 * p.max_months / b.data_days           AS max_stock,
-           GREATEST(b.used_qty * 30.0 * p.max_months / b.data_days - b.left_qty - b.pending_qty, 0) AS need_qty,
-           -- ยอดติดลบ (จ่ายก่อนรับเข้าระบบ) ไม่มีความหมายว่า "ใช้ได้อีกกี่เดือน" → ว่าง (NULL) ไม่แสดงเป็นเลขลบ
-           CASE WHEN b.avg_month > 0 AND b.left_qty >= 0 THEN b.left_qty / b.avg_month END AS months_left,
-           p.near_min_factor
-    FROM base b
-    CROSS JOIN params p
-),
-status AS (
-    SELECT c.*,
-           CASE
-               WHEN c.used_qty <= 0                                THEN 'ไม่มีการใช้'
-               WHEN c.left_qty <= 0                                THEN 'หมด'
-               WHEN c.left_qty <  c.min_stock                      THEN 'ต่ำกว่า Min'
-               WHEN c.left_qty <= c.min_stock * c.near_min_factor  THEN 'ใกล้ Min'
-               WHEN c.left_qty >  c.max_stock                      THEN 'เกิน Max'
-               ELSE 'เพียงพอ'
-           END AS stock_status,
-           -- ปัดขึ้นเป็นหน่วยบรรจุ เฉพาะ "ควรเบิกเพิ่ม"
-           -- round(…, 6) ก่อน ceil: กันเศษทศนิยมจิ๋วจากการหารที่ไม่ลงตัว (เมื่อปรับ days/max_months) ทำให้ปัดขึ้นเกิน
-           CASE WHEN c.pack_qty > 1
-                THEN ceil(round(c.need_qty, 6) / c.pack_qty) * c.pack_qty
-                ELSE ceil(round(c.need_qty, 6))
-           END AS need_qty_pack
-    FROM calc c
 )
 
-SELECT row_number() OVER (
-           ORDER BY CASE stock_status
-                        WHEN 'หมด'         THEN 1
-                        WHEN 'ต่ำกว่า Min'  THEN 2
-                        WHEN 'ใกล้ Min'     THEN 3
-                        WHEN 'เพียงพอ'      THEN 4
-                        WHEN 'เกิน Max'     THEN 5
-                        ELSE 6                          -- ไม่มีการใช้
-                    END,
-                    CASE WHEN avg_month > 0 THEN left_qty / avg_month END NULLS LAST,   -- ติดลบมาก่อน (เร่งด่วนสุด) แม้คอลัมน์แสดงผลจะว่าง
-                    item_name)                                   AS "ลำดับ",
-       department_name                                           AS "คลังย่อย",
-       item_name                                                 AS "ชื่อรายการ",
-       item_unit                                                 AS "หน่วย",
-       item_type_name                                            AS "ชนิด",
-       used_qty                                                  AS "ยอดใช้ 90 วัน",
-       data_days                                                 AS "จำนวนวันที่มีข้อมูล",
-       left_qty                                                  AS "ยอดคงเหลือปัจจุบัน",
-       pending_qty                                               AS "ยอดค้างเบิก",
-       round(avg_month, 2)                                       AS "ใช้เฉลี่ย/เดือน",
-       round(avg_week, 2)                                        AS "ใช้เฉลี่ย/สัปดาห์",
-       round(min_stock, 2)                                       AS "Min stock",
-       round(max_stock, 2)                                       AS "Max stock",
-       round(need_qty, 2)                                        AS "ควรเบิกเพิ่ม (หน่วย)",
-       need_qty_pack                                             AS "ควรเบิกเพิ่ม (ปัดบรรจุ)",
-       CASE WHEN pack_qty > 1 THEN COALESCE(NULLIF(item_package_name, ''), 'แพ็ค') || ' ละ ' || pack_qty || ' ' || item_unit END
-                                                                 AS "หน่วยบรรจุ",
-       round(months_left, 2)                                     AS "ใช้ได้อีก (เดือน)",
-       stock_status                                              AS "สถานะสต็อก",
-       concat_ws(' | ',
-           CASE WHEN pending_qty > 0 AND stock_status IN ('หมด', 'ต่ำกว่า Min', 'ใกล้ Min')
-                THEN 'มีค้างเบิก ' || pending_qty END,
-           CASE WHEN left_qty < 0
-                THEN 'ยอดติดลบ (อาจจ่ายก่อนรับเข้าระบบ)' END,
-           CASE WHEN NOT has_base
-                THEN 'ไม่มียอดตั้งต้น' END
-       )                                                         AS "หมายเหตุ",
-       round(left_value, 2)                                      AS "มูลค่าคงเหลือ"
-FROM status
-ORDER BY "ลำดับ";
+SELECT department_name                AS "คลังย่อย",
+       item_name                      AS "ชื่อรายการ",
+       item_unit                      AS "หน่วย",
+       item_type_name                 AS "ชนิด",
+       left_qty                       AS "ยอดคงเหลือ",
+       pending_qty                    AS "ยอดค้างเบิก",
+       used_qty                       AS "ยอดใช้",
+       data_days                      AS "จำนวนวันที่มีข้อมูล",
+       unit_price                     AS "ราคาต่อหน่วย",
+       pack_qty                       AS "ขนาดบรรจุ",
+       item_package_name              AS "ชื่อแพ็ค",
+       has_base                       AS "มียอดตั้งต้น"
+FROM base
+ORDER BY department_name, item_name;

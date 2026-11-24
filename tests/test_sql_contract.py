@@ -5,6 +5,7 @@ from pathlib import Path
 
 import config
 import data as data_mod
+import planning
 
 ALIAS = re.compile(r'AS\s+"([^"]+)"')
 
@@ -29,8 +30,8 @@ def test_every_column_alias_fits_postgres_63_byte_identifier_limit():
     assert not too_long, too_long
 
 
-def test_plan_columns_exist_in_sql_02():
-    missing = [c for c in data_mod.PLAN_COLUMNS if c not in _aliases(_read(data_mod.PLAN_QUERY))]
+def test_plan_fact_columns_exist_in_sql_02():
+    missing = [c for c in data_mod.PLAN_FACT_COLUMNS if c not in _aliases(_read(data_mod.PLAN_QUERY))]
     assert not missing, missing
 
 
@@ -39,8 +40,9 @@ def test_stock_columns_exist_in_sql_01():
     assert not missing, missing
 
 
-def test_every_column_key_used_in_templates_exists_in_sql():
-    available = _aliases(_read(data_mod.PLAN_QUERY)) | _aliases(_read(data_mod.STOCK_QUERY))
+def test_every_column_key_used_in_templates_exists():
+    """คีย์ r['…'] ในเทมเพลตมาจากแถวแผน (planning.ROW_KEYS) หรือคอลัมน์ของ sql/01 เท่านั้น"""
+    available = set(planning.ROW_KEYS) | set(planning.MINMAX_KEYS) | _aliases(_read(data_mod.STOCK_QUERY))
     used = set()
     for name in ('_live.html',):
         used |= set(re.findall(r"r\['([^']+)'\]", (config.BASE_DIR / 'templates' / name).read_text(encoding='utf-8')))
@@ -48,8 +50,23 @@ def test_every_column_key_used_in_templates_exists_in_sql():
     assert not (used - available), used - available
 
 
-def test_status_values_in_sql_match_python_constants():
+def test_planning_rows_have_exactly_the_documented_keys():
+    fact = {planning.F_NAME: 'x', planning.F_LEFT: 5, planning.F_PENDING: 0, planning.F_USED: 10, planning.F_DAYS: 10,
+            planning.F_HAS_BASE: True}
+    row = planning.plan_rows([fact], planning.PlanParams(show_minmax=True))[0]
+    assert {k for k in row if not k.startswith('_')} == set(planning.ROW_KEYS) | set(planning.MINMAX_KEYS)
+    row = planning.plan_rows([fact], planning.PlanParams())[0]
+    assert {k for k in row if not k.startswith('_')} == set(planning.ROW_KEYS)
+
+
+def test_status_classes_cover_every_status():
+    assert set(planning.STATUS_CLASS) == set(planning.STATUS_ORDER)
+
+
+def test_sql_02_returns_facts_only_no_status_or_plan_math():
+    """สูตรวางแผนอยู่ใน planning.py (ADR 0003) — SQL 02 ต้องไม่คำนวณสถานะ/เป้าหมายซ้ำ"""
     sql = _read(data_mod.PLAN_QUERY)
-    for status in data_mod.STATUS_ORDER:
-        assert f"'{status}'" in sql, status
-    assert set(data_mod.STATUS_CLASS) == set(data_mod.STATUS_ORDER)
+    code = chr(10).join(line.split('--', 1)[0] for line in sql.splitlines())
+    for status in planning.STATUS_ORDER:
+        assert f"'{status}'" not in code, status
+    assert 'ceil(' not in code.lower() and 'weeks_per_month' not in code

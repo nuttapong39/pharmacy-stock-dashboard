@@ -1,0 +1,267 @@
+"""เครื่องคำนวณแผนเบิก (planning.py) — ตัวอย่างคำนวณมือ ตรวจกับสูตรใน CONTEXT.md / ไฟล์ Excel แผนเบิกยา_Dashboard.xlsx"""
+from decimal import Decimal as D
+
+import pytest
+
+import planning as pl
+from planning import PlanParams
+
+
+def fact(name='ยา', left=0, pending=0, used=0, days=90, price=None, pack=None, has_base=True, typ='เวชภัณฑ์ยา', unit='tablet',
+         pack_name=None, dept='ห้องจ่ายยา'):
+    return {pl.F_DEPT: dept, pl.F_NAME: name, pl.F_UNIT: unit, pl.F_TYPE: typ, pl.F_LEFT: D(left), pl.F_PENDING: D(pending),
+            pl.F_USED: D(used), pl.F_DAYS: days, pl.F_PRICE: None if price is None else D(str(price)),
+            pl.F_PACK_QTY: None if pack is None else D(pack), pl.F_PACK_NAME: pack_name, pl.F_HAS_BASE: has_base}
+
+
+def one(f, params=None):
+    return pl.plan_rows([f], params or PlanParams())[0]
+
+
+# ── สูตรหลัก ─────────────────────────────────────────────────────
+def test_weekly_and_monthly_rate_use_days_with_data():
+    r = one(fact(used=700, days=100))
+    assert r[pl.C_WEEK] == D(49) and r[pl.C_MONTH] == D(210)          # 700 × 7 ÷ 100 · 700 × 30 ÷ 100
+
+
+def test_target_is_weekly_rate_times_cycle_plus_reserve_rounded_up():
+    r = one(fact(used=700, days=100))                                  # 49 × (2 + 1) = 147
+    assert r[pl.C_TARGET] == 147
+    r = one(fact(used=700, days=100), PlanParams(cycle_weeks=D('2.5'), reserve_weeks=D(1)))   # 49 × 3.5 = 171.5 → 172
+    assert r[pl.C_TARGET] == 172
+
+
+def test_need_is_target_minus_left_minus_pending_not_below_zero():
+    r = one(fact(used=700, days=100, left=50))
+    assert r[pl.C_NEED] == 97 and r[pl.C_NEED_RAW] == 97
+    assert one(fact(used=700, days=100, left=50, pending=47))[pl.C_NEED] == 50
+    assert one(fact(used=700, days=100, left=50, pending=500))[pl.C_NEED] == 0
+
+
+def test_need_rounds_up_to_pack_size():
+    r = one(fact(used=700, days=100, left=50, pack=100, pack_name='กล่อง'))
+    assert r[pl.C_NEED_RAW] == 97 and r[pl.C_NEED] == 100
+    assert r[pl.C_PACK] == 'กล่อง ละ 100 tablet'
+    assert one(fact(used=700, days=100, left=50, pack=1))[pl.C_PACK] is None            # หน่วยบรรจุ 1 = ไม่ต้องแสดง
+    assert one(fact(used=700, days=100, left=47, pack=100))[pl.C_NEED] == 100           # ต้องการ 100 พอดี ไม่ปัดเป็น 200
+    assert one(fact(used=700, days=100, left=46, pack=100))[pl.C_NEED] == 200
+
+
+def test_tiny_float_noise_does_not_round_up_an_extra_unit():
+    """999.0000000001 ต้องไม่ถูกปัดเป็น 1000 (เคยเกิดกับสูตรหาร ÷3 แล้ว ×3 ใน SQL)"""
+    r = one(fact(used=D('333.3333333333333'), days=7))                 # per_week = 333.33333… × 7 ÷ 7
+    assert r[pl.C_NEED] == 1000
+    assert one(fact(used=D('142.8571428571429'), days=7), PlanParams(cycle_weeks=D(2), reserve_weeks=D(1)))[pl.C_TARGET] == 429
+
+
+def test_weeks_of_supply_ignores_pending():
+    r = one(fact(used=400, days=28, left=50, pending=300))             # 100/สัปดาห์ → 50 ÷ 100
+    assert r[pl.C_WEEKS] == D('0.5')
+
+
+# ── สถานะ 6 ค่า ────────────────────────────────────────────────────
+def statuses(params=None, **kw):
+    return one(fact(**kw), params)[pl.C_STATUS]
+
+
+def test_status_idle_when_no_usage_even_with_stock():
+    assert statuses(used=0, left=100) == 'ไม่มีการใช้'
+
+
+def test_status_out_when_left_is_zero_or_negative():
+    assert statuses(used=400, days=28, left=0) == 'หมด'
+    assert statuses(used=400, days=28, left=-5) == 'หมด'
+
+
+def test_status_critical_under_one_week():
+    assert statuses(used=400, days=28, left=99) == 'วิกฤต'             # 99 ÷ 100 = 0.99 สัปดาห์
+    assert statuses(used=400, days=28, left=100) == 'ควรเบิก'           # พอดี 1 สัปดาห์ ไม่ใช่วิกฤต
+
+
+def test_status_need_when_below_target_but_at_least_a_week():
+    assert statuses(used=400, days=28, left=299) == 'ควรเบิก'           # เป้าหมาย 300
+    assert statuses(used=400, days=28, left=300) == 'เพียงพอ'
+
+
+def test_status_over_when_supply_exceeds_threshold_weeks():
+    assert statuses(used=400, days=28, left=1300) == 'เพียงพอ'          # 13 สัปดาห์พอดี ไม่เกิน
+    assert statuses(used=400, days=28, left=1301) == 'เกินคลัง'
+    assert statuses(PlanParams(overstock_weeks=D(8)), used=400, days=28, left=900) == 'เกินคลัง'
+
+
+def test_pending_does_not_improve_status_but_reduces_need():
+    """ตัวอย่างที่ตกลงกัน: ใช้ 100/สัปดาห์ คงเหลือ 50 ค้างเบิก 300 → วิกฤต · ควรเบิกเพิ่ม 0 · มีหมายเหตุค้างเบิก"""
+    r = one(fact(used=400, days=28, left=50, pending=300))
+    assert r[pl.C_STATUS] == 'วิกฤต' and r[pl.C_NEED] == 0
+    assert 'มีค้างเบิก 300' in r[pl.C_NOTE]
+
+
+def test_negative_balance_is_out_with_note_and_need_covers_the_gap():
+    r = one(fact(used=400, days=28, left=-5, has_base=False))
+    assert r[pl.C_STATUS] == 'หมด' and r[pl.C_WEEKS] is None
+    assert r[pl.C_NEED] == 305                                         # 300 − (−5)
+    assert pl.NOTE_NEGATIVE in r[pl.C_NOTE] and pl.NOTE_NO_BASE in r[pl.C_NOTE]
+
+
+def test_cycle_and_reserve_change_target_and_need_live():
+    base = fact(used=400, days=28, left=100)
+    assert one(base)[pl.C_NEED] == 200                                 # เป้าหมาย 300
+    assert one(base, PlanParams(cycle_weeks=D(4), reserve_weeks=D(1)))[pl.C_NEED] == 400
+    assert one(base, PlanParams(cycle_weeks=D('0.5'), reserve_weeks=D(0)))[pl.C_NEED] == 0     # เป้าหมาย 50 น้อยกว่าคงเหลือ
+
+
+# ── มูลค่า ──────────────────────────────────────────────────────
+def test_values_use_unit_price():
+    r = one(fact(used=700, days=100, left=50, price='2.5'))
+    assert r[pl.C_PRICE] == D('2.5')
+    assert r[pl.C_VALUE] == D('125.0')                                 # 50 × 2.5
+    assert r[pl.C_NEED_VALUE] == D('242.5')                            # ควรเบิก 97 × 2.5
+    assert r[pl.C_USE_VALUE] == D('525.0')                             # ใช้/เดือน 210 × 2.5
+
+
+def test_stock_value_never_negative():
+    assert one(fact(used=400, days=28, left=-5, price=2))[pl.C_VALUE] == 0
+
+
+def test_need_value_uses_pack_rounded_quantity():
+    r = one(fact(used=700, days=100, left=50, price=2, pack=100))
+    assert r[pl.C_NEED] == 100 and r[pl.C_NEED_VALUE] == 200
+
+
+def test_excess_value_only_for_over_status():
+    r = one(fact(used=70, days=7, left=980, price=2))                  # 70/สัปดาห์ × 13 = 910 → ส่วนเกิน 70
+    assert r[pl.C_STATUS] == 'เกินคลัง' and r[pl.C_EXCESS] == 140
+    assert one(fact(used=70, days=7, left=300, price=2))[pl.C_EXCESS] == 0
+
+
+def test_unknown_price_gives_zero_value_and_flags_needed_items():
+    r = one(fact(used=700, days=100, left=50))
+    assert r[pl.C_PRICE] is None and r[pl.C_NEED_VALUE] == 0 and pl.NOTE_NO_PRICE in r[pl.C_NOTE]
+    assert pl.summarize([r])['unknown_price_need'] == 1
+    ok = one(fact(used=700, days=100, left=500))                       # ไม่ต้องเบิก → ไม่ต้องพูดถึงราคา
+    assert pl.NOTE_NO_PRICE not in ok[pl.C_NOTE]
+    assert one(fact(used=700, days=100, left=50, price=0))[pl.C_PRICE] is None      # ราคา 0 ถือว่าไม่ทราบ
+
+
+# ── กลุ่ม ABC ───────────────────────────────────────────────────
+def abc_of(values):
+    facts = [fact(name=f'ยา{i}', used=v, days=30, price=1, left=10 ** 6) for i, v in enumerate(values)]
+    return {r[pl.C_NAME]: r[pl.C_ABC] for r in pl.plan_rows(facts, PlanParams())}
+
+
+def test_abc_item_crossing_80_percent_stays_in_a_and_crossing_95_goes_to_c():
+    assert abc_of([80, 15, 5]) == {'ยา0': 'A', 'ยา1': 'B', 'ยา2': 'C'}
+    # 90, 6, 4 → รายการที่สองสะสมถึง 96% (ข้าม 95%) เป็น C เหมือนกลุ่มใน Excel
+    assert abc_of([90, 6, 4]) == {'ยา0': 'A', 'ยา1': 'C', 'ยา2': 'C'}
+    assert abc_of([50, 40, 10]) == {'ยา0': 'A', 'ยา1': 'A', 'ยา2': 'C'}     # 50 → ก่อน 0%, 40 → ก่อน 50% (ยัง <80%) ; 10: ก่อน 90%, รวม 100%
+
+
+def test_abc_none_for_zero_value_or_unknown_price():
+    rows = pl.plan_rows([fact(name='มีราคา', used=30, days=30, price=2, left=999), fact(name='ไม่มีราคา', used=30, days=30, left=999),
+                         fact(name='ไม่ใช้', used=0, left=10, price=2)], PlanParams())
+    assert {r[pl.C_NAME]: r[pl.C_ABC] for r in rows} == {'มีราคา': 'A', 'ไม่มีราคา': None, 'ไม่ใช้': None}
+
+
+# ── เรียงลำดับ ───────────────────────────────────────────────────
+def test_rows_sorted_by_status_then_least_supply_first_negative_first():
+    facts = [fact(name='เพียงพอ', used=400, days=28, left=300), fact(name='วิกฤต 0.9', used=400, days=28, left=90),
+             fact(name='วิกฤต 0.2', used=400, days=28, left=20), fact(name='ไม่ใช้', used=0, left=5),
+             fact(name='ติดลบ', used=400, days=28, left=-5), fact(name='หมด', used=400, days=28, left=0),
+             fact(name='ควรเบิก', used=400, days=28, left=200), fact(name='เกิน', used=400, days=28, left=2000)]
+    rows = pl.plan_rows(facts, PlanParams())
+    assert [r[pl.C_NAME] for r in rows] == ['ติดลบ', 'หมด', 'วิกฤต 0.2', 'วิกฤต 0.9', 'ควรเบิก', 'เพียงพอ', 'เกิน', 'ไม่ใช้']
+    assert [r[pl.C_RANK] for r in rows] == list(range(1, 9))
+
+
+# ── ใช้ทั้งสองวิธี (Min/Max) ──────────────────────────────────────
+def test_minmax_columns_only_when_enabled():
+    f = fact(used=300, days=30, left=100)
+    assert pl.C_MAX not in one(f) and pl.C_NEED_MINMAX not in one(f)
+    r = one(f, PlanParams(show_minmax=True))
+    assert r[pl.C_MIN] == 300 and r[pl.C_MAX] == 900 and r[pl.C_NEED_MINMAX] == 800          # 900 − 100
+    assert one(f, PlanParams(show_minmax=True, min_months=D(2), max_months=D(4)))[pl.C_MAX] == 1200
+
+
+def test_minmax_need_rounds_to_pack_and_subtracts_pending():
+    r = one(fact(used=300, days=30, left=100, pending=50, pack=100), PlanParams(show_minmax=True))
+    assert r[pl.C_NEED_MINMAX] == 800                                  # 900 − 100 − 50 = 750 → ปัดเป็น 800
+
+
+# ── สรุป ────────────────────────────────────────────────────────
+def sample_rows():
+    facts = [fact(name='เร่ง', used=700, days=100, left=0, price=2, typ='เวชภัณฑ์ยา'),            # หมด · ต้องเบิก 147 × 2 = 294
+             fact(name='ควรเบิก', used=700, days=100, left=100, price=1, typ='เวชภัณฑ์ยา'),         # ต้องเบิก 47
+             fact(name='ไม่ทราบราคา', used=700, days=100, left=100, typ='วัสดุการแพทย์ทั่วไป'),       # ต้องเบิก 47 ไม่มีราคา
+             fact(name='เพียงพอ', used=700, days=100, left=300, price=1, typ='เวชภัณฑ์ยา'),
+             fact(name='ไม่ใช้', used=0, left=10, price=3, typ='เวชภัณฑ์ยา'),
+             fact(name='ติดลบ', used=700, days=100, left=-3, price=1, typ='เวชภัณฑ์ยา', has_base=False)]
+    return pl.plan_rows(facts, PlanParams())
+
+
+def test_summary_kpis():
+    s = pl.summarize(sample_rows())
+    assert s['total_items'] == 6
+    assert s['need_items'] == 4                                        # เร่ง, ควรเบิก, ไม่ทราบราคา, ติดลบ
+    assert s['critical_items'] == 2                                    # หมด 2 (เร่ง + ติดลบ)
+    assert s['need_value'] == 294 + 47 + 150                           # เร่ง + ควรเบิก + ติดลบ (147 − (−3) = 150)
+    assert s['unknown_price_need'] == 1
+    assert s['negative_items'] == 1 and s['idle_items'] == 1 and s['overstock_items'] == 0
+    assert s['stock_value'] == 100 + 300 + 30                          # ควรเบิก 100 + เพียงพอ 300 + ไม่ใช้ 10 × 3
+    assert s['counts']['หมด'] == 2 and s['counts']['ควรเบิก'] == 2 and s['counts']['เพียงพอ'] == 1 and s['counts']['ไม่มีการใช้'] == 1
+
+
+def test_summary_tables_and_top_lists():
+    s = pl.summarize(sample_rows())
+    assert [b['status'] for b in s['by_status']] == list(pl.STATUS_ORDER)
+    types = {t['type']: t for t in s['by_type']}
+    assert types['เวชภัณฑ์ยา']['count'] == 5 and types['วัสดุการแพทย์ทั่วไป']['need_items'] == 1
+    assert [r[pl.C_NAME] for r in s['top_value']] == ['เร่ง', 'ติดลบ', 'ควรเบิก']      # มูลค่าเบิกมากไปน้อย ไม่รวมที่ไม่ทราบราคา
+    assert [r[pl.C_NAME] for r in s['critical']] == ['ติดลบ', 'เร่ง']                  # ติดลบมาก่อน
+    assert s['critical_total'] == 2
+
+
+def test_summary_is_empty_safe():
+    s = pl.summarize([])
+    assert s['total_items'] == 0 and s['need_value'] == 0 and s['top_value'] == [] and s['by_abc'][0]['count'] == 0
+
+
+# ── ค่าที่ผู้ใช้กรอก ─────────────────────────────────────────────
+BASE = PlanParams()
+
+
+def test_parse_trial_accepts_valid_values_and_flags_trial():
+    p, errors, trial = pl.parse_trial({'cycle': '4', 'reserve': '0.5', 'overstock': '20'}, BASE)
+    assert (p.cycle_weeks, p.reserve_weeks, p.overstock_weeks) == (D(4), D('0.5'), D(20)) and not errors and trial
+
+
+def test_parse_trial_blank_or_same_as_default_is_not_trial():
+    p, errors, trial = pl.parse_trial({}, BASE)
+    assert p == BASE and not errors and not trial
+    assert pl.parse_trial({'cycle': '2', 'reserve': '1'}, BASE)[2] is False
+    assert pl.parse_trial({'cycle': ''}, BASE)[2] is False
+
+
+@pytest.mark.parametrize('bad', [{'cycle': 'abc'}, {'cycle': '0'}, {'cycle': '9'}, {'reserve': '-1'}, {'overstock': '0'},
+                                 {'overstock': '53'}, {'cycle': 'NaN'}, {'cycle': 'Infinity'}])
+def test_parse_trial_rejects_bad_values_and_keeps_the_default(bad):
+    p, errors, trial = pl.parse_trial(bad, BASE)
+    assert errors and p == BASE and not trial
+
+
+def test_parse_trial_cannot_change_minmax_settings():
+    p, _, _ = pl.parse_trial({'show_minmax': '1', 'min_months': '5', 'max_months': '9'}, BASE)
+    assert p == BASE
+
+
+def test_parse_settings_validates_ranges_and_relationships():
+    p, errors = pl.parse_settings({'cycle': '3', 'reserve': '1', 'overstock': '10', 'show_minmax': '1',
+                                   'min_months': '1', 'max_months': '2'}, BASE)
+    assert not errors and p.cycle_weeks == 3 and p.show_minmax and p.max_months == 2
+    _, errors = pl.parse_settings({'min_months': '3', 'max_months': '2'}, BASE)
+    assert any('Max' in e for e in errors)
+    assert not pl.parse_settings({'cycle': '2'}, BASE)[0].show_minmax                      # ไม่ติ๊ก = ปิด
+
+
+def test_check_params_warns_when_overstock_below_horizon():
+    assert pl.check_params(PlanParams(cycle_weeks=D(8), reserve_weeks=D(8), overstock_weeks=D(10)))
+    assert not pl.check_params(PlanParams())

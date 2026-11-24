@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+{% block title %}ตั้งค่า · Dashboard แผนเบิกยา{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ icon('cog') }}ตั้งค่ามาตรฐานการวางแผนเบิก</h1>
+<p class="muted">ค่ามาตรฐานมีผลกับทุกคนที่เปิด Dashboard — ผู้ใช้แต่ละคนยังลองค่าทดลองบนหน้าจอของตัวเองได้เสมอโดยไม่กระทบคนอื่น
+  ระบบบันทึกค่าไว้ในฐานข้อมูลของแอป ไม่เขียน HOSxP</p>
+
+{% if saved %}<div class="banner banner-ok" role="status">{{ icon('st-ok') }}<span>บันทึกค่ามาตรฐานแล้ว</span></div>{% endif %}
+{% for e in errors %}<div class="banner banner-error" role="alert">{{ icon('alert') }}<span>{{ e }}</span></div>{% endfor %}
+{% for w in warnings %}<div class="banner banner-warn" role="status">{{ icon('alert') }}<span>{{ w }}</span></div>{% endfor %}
+
+<form method="post" action="{{ url_for('settings_save') }}" class="settings-form">
+  <fieldset {% if not can_edit_settings %}disabled{% endif %}>
+    <legend>การวางแผนเบิกตามรอบการเบิก</legend>
+    <label class="field"><span>รอบการเบิก (สัปดาห์)</span>
+      <input type="number" name="cycle" min="0.5" max="8" step="0.5" required value="{{ params.cycle_weeks|plain }}">
+      <small>เบิกจากคลังหลักทุกกี่สัปดาห์ (0.5 = สัปดาห์ละ 2 ครั้ง) · ค่าเริ่มต้นจาก .env: {{ defaults_env.cycle_weeks|plain }}</small></label>
+    <label class="field"><span>สัปดาห์สำรอง</span>
+      <input type="number" name="reserve" min="0" max="8" step="0.5" required value="{{ params.reserve_weeks|plain }}">
+      <small>เผื่อของมาช้าหรือใช้มากผิดปกติ · ค่าเริ่มต้นจาก .env: {{ defaults_env.reserve_weeks|plain }}</small></label>
+    <label class="field"><span>เกณฑ์เกินคลัง (สัปดาห์)</span>
+      <input type="number" name="overstock" min="1" max="52" step="1" required value="{{ params.overstock_weeks|plain }}">
+      <small>ถ้ายามีพอใช้เกินจำนวนนี้ ถือว่าเกินคลัง (13 สัปดาห์ ≈ 3 เดือน) · ค่าเริ่มต้นจาก .env: {{ defaults_env.overstock_weeks|plain }}</small></label>
+  </fieldset>
+  <fieldset {% if not can_edit_settings %}disabled{% endif %}>
+    <legend>ใช้ทั้งสองวิธี (เทียบกับวิธี Min/Max เดิม)</legend>
+    <label class="field check"><input type="checkbox" name="show_minmax" value="1" {% if params.show_minmax %}checked{% endif %}>
+      <span>แสดงคอลัมน์ Min, Max และ "ควรเบิก (Min/Max)" คู่กับวิธีรอบการเบิก ในตารางวางแผนและไฟล์ Excel</span>
+      <small>เป็นคอลัมน์อ้างอิงเท่านั้น — สถานะ การ์ด และตัวเลขรวมยังคิดจากวิธีรอบการเบิก</small></label>
+    <label class="field"><span>Min (เดือน)</span>
+      <input type="number" name="min_months" min="0.5" max="6" step="0.5" required value="{{ params.min_months|plain }}"></label>
+    <label class="field"><span>Max (เดือน)</span>
+      <input type="number" name="max_months" min="0.5" max="12" step="0.5" required value="{{ params.max_months|plain }}"></label>
+  </fieldset>
+  {% if can_edit_settings %}
+  <button type="submit" class="btn btn-primary btn-inline">บันทึกค่ามาตรฐาน</button>
+  {% else %}
+  <p class="banner banner-warn" role="status">{{ icon('alert') }}<span>คุณดูค่าได้อย่างเดียว — ผู้ที่ได้รับสิทธิ์ "แก้ค่ามาตรฐาน" หรือผู้ดูแลระบบเท่านั้นที่บันทึกได้</span></p>
+  {% endif %}
+</form>
+
+{% if last_update %}
+<p class="muted">แก้ล่าสุดโดย <strong>{{ last_update[0] }}</strong> เมื่อ {{ last_update[1]|thdatetime }}</p>
+{% endif %}
+
+<h2 class="sec-title">ประวัติการแก้ค่า</h2>
+{% if history %}
+<div class="minwrap"><table class="mini">
+  <thead><tr><th>เมื่อ</th><th>ผู้แก้</th><th>ค่า</th><th class="r">เดิม</th><th class="r">ใหม่</th></tr></thead>
+  <tbody>
+  {% for h in history %}
+    <tr><td>{{ h.changed_at|thdatetime }}</td><td>{{ h.changed_by }}</td><td>{{ h.label }}</td>
+        <td class="r">{{ h.old_value if h.key != 'show_minmax' else ('เปิด' if h.old_value == '1' else 'ปิด') }}</td>
+        <td class="r">{{ h.new_value if h.key != 'show_minmax' else ('เปิด' if h.new_value == '1' else 'ปิด') }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">ยังไม่เคยมีการแก้ค่ามาตรฐาน (ใช้ค่าเริ่มต้นจาก .env)</p>{% endif %}
+<p class="more"><a class="btn btn-soft" href="{{ url_for('dashboard') }}">กลับไป Dashboard</a></p>
+{% endblock %}

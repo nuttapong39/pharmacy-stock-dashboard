@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+{% block title %}สิทธิ์ผู้ใช้ · Dashboard แผนเบิกยา{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ icon('users') }}สิทธิ์ผู้ใช้</h1>
+<p class="muted">ทุก officer ที่ใช้งานอยู่ใน HOSxP เปิดดู Dashboard ได้เหมือนเดิม — หน้านี้กำหนดว่าใครแก้ <strong>ค่ามาตรฐาน</strong> ได้
+  ระบบบันทึกสิทธิ์ไว้ในฐานข้อมูลของแอป ไม่เขียน HOSxP</p>
+
+{% if message %}<div class="banner banner-ok" role="status">{{ icon('st-ok') }}<span>{{ message }}</span></div>{% endif %}
+{% if error %}<div class="banner banner-error" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>{% endif %}
+
+<h2 class="sec-title">ผู้ที่มีสิทธิ์</h2>
+<div class="minwrap"><table class="mini">
+  <thead><tr><th>ผู้ใช้ (login)</th><th>ชื่อ</th><th>สิทธิ์</th><th>เพิ่มโดย</th><th>เมื่อ</th><th></th></tr></thead>
+  <tbody>
+  {% for r in roles %}
+    <tr><td>{{ r.login }}</td><td>{{ r.name or '–' }}</td><td><span class="role role-{{ r.role }}">{{ r.label }}</span></td>
+        <td>{{ r.granted_by }}</td><td>{% if r.granted_at %}{{ r.granted_at|thdatetime }}{% else %}กำหนดใน .env{% endif %}</td>
+        <td>{% if r.fixed %}<span class="muted">ถอนผ่านหน้าเว็บไม่ได้</span>
+            {% else %}
+            <form method="post" action="{{ url_for('permissions_save') }}" class="inline-form">
+              <input type="hidden" name="action" value="revoke"><input type="hidden" name="login" value="{{ r.login }}">
+              <button type="submit" class="btn btn-soft btn-sm">ถอนสิทธิ์</button></form>
+            {% endif %}</td></tr>
+  {% else %}
+    <tr><td colspan="6" class="muted">ยังไม่มีผู้ดูแลระบบ — ตั้ง ADMIN_LOGINS ในไฟล์ .env บนเซิร์ฟเวอร์</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2 class="sec-title">เพิ่มสิทธิ์</h2>
+<form method="get" action="{{ url_for('permissions_page') }}" class="filters">
+  <label class="search">{{ icon('search') }}<input type="search" name="q" value="{{ query }}" placeholder="ค้นหาชื่อหรือ login ของ officer" aria-label="ค้นหา officer"></label>
+  <button type="submit" class="btn btn-soft">ค้นหา</button>
+</form>
+{% if query %}
+  {% if found %}
+  <div class="minwrap"><table class="mini">
+    <thead><tr><th>ผู้ใช้ (login)</th><th>ชื่อ</th><th>เพิ่มเป็น</th></tr></thead>
+    <tbody>
+    {% for o in found %}
+      <tr><td>{{ o.login }}</td><td>{{ o.name }}</td>
+          <td><form method="post" action="{{ url_for('permissions_save') }}" class="inline-form">
+            <input type="hidden" name="action" value="grant"><input type="hidden" name="login" value="{{ o.login }}">
+            <select name="role" aria-label="สิทธิ์">
+              {% for key, label in role_labels.items() %}<option value="{{ key }}"{% if key == 'settings' %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-soft btn-sm">เพิ่ม</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted">ไม่พบ officer ที่ใช้งานอยู่ตรงกับ "{{ query }}"</p>{% endif %}
+{% endif %}
+
+<h2 class="sec-title">ประวัติการเปลี่ยนสิทธิ์</h2>
+{% if history %}
+<div class="minwrap"><table class="mini">
+  <thead><tr><th>เมื่อ</th><th>โดย</th><th>ผู้ใช้</th><th>เดิม</th><th>ใหม่</th></tr></thead>
+  <tbody>
+  {% for h in history %}
+    <tr><td>{{ h.changed_at|thdatetime }}</td><td>{{ h.changed_by }}</td><td>{{ h.login }}</td>
+        <td>{{ h.old_label or '–' }}</td><td>{{ h.new_label or 'ถอนสิทธิ์' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">ยังไม่มีการเปลี่ยนสิทธิ์</p>{% endif %}
+<p class="more"><a class="btn btn-soft" href="{{ url_for('dashboard') }}">กลับไป Dashboard</a></p>
+{% endblock %}

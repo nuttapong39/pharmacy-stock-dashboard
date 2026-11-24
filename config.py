@@ -49,8 +49,11 @@ class Settings:
     days: int
     min_months: Decimal
     max_months: Decimal
-    near_min_factor: Decimal
-    weeks_per_month: Decimal
+    plan_cycle_weeks: Decimal          # ค่าเริ่มต้นของ "ค่ามาตรฐาน" การวางแผนเบิก (หน้าตั้งค่าแก้ทับได้)
+    plan_reserve_weeks: Decimal
+    plan_overstock_weeks: Decimal
+    plan_show_minmax: bool
+    admin_logins: tuple                # ผู้ดูแลระบบคนแรก (login ของ officer) — ถอนผ่านหน้าเว็บไม่ได้
     secret_key: str
     cache_seconds: int
     app_db_path: Path
@@ -65,8 +68,6 @@ class Settings:
             'days': self.days,
             'min_months': self.min_months,
             'max_months': self.max_months,
-            'near_min_factor': self.near_min_factor,
-            'weeks_per_month': self.weeks_per_month,
         }
 
     def hosxp_conninfo(self):
@@ -99,8 +100,11 @@ def load(env=None, dotenv_path=None):
         days=_int(env, 'DAYS', 90),
         min_months=_dec(env, 'MIN_MONTHS', '1'),
         max_months=_dec(env, 'MAX_MONTHS', '3'),
-        near_min_factor=_dec(env, 'NEAR_MIN_FACTOR', '1.2'),
-        weeks_per_month=_dec(env, 'WEEKS_PER_MONTH', '4.345'),
+        plan_cycle_weeks=_dec(env, 'PLAN_CYCLE_WEEKS', '2'),
+        plan_reserve_weeks=_dec(env, 'PLAN_RESERVE_WEEKS', '1'),
+        plan_overstock_weeks=_dec(env, 'PLAN_OVERSTOCK_WEEKS', '13'),
+        plan_show_minmax=_bool(env, 'PLAN_SHOW_MINMAX'),
+        admin_logins=tuple(x.strip() for x in _text(env, 'ADMIN_LOGINS').split(',') if x.strip()),
         secret_key=_text(env, 'SECRET_KEY'),
         cache_seconds=_int(env, 'CACHE_SECONDS', 300),
         app_db_path=db_path,

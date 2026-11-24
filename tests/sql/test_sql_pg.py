@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 
 import config
+import planning
 import sqlfiles
 
 pytestmark = pytest.mark.pgsql
@@ -28,73 +29,50 @@ STOCK = '01_THOSxPInventoryStockDepartmentI'
 CHECK = '03_ตรวจเทียบกับ_export'
 
 
-# ── 02 วางแผนเบิก ────────────────────────────────────────────────
+# ── 02 ข้อเท็จจริงรายยาสำหรับวางแผนเบิก (สูตรวางแผนอยู่ใน planning.py — ทดสอบที่ tests/test_planning.py) ──
 def test_plan_has_expected_items_only(db):
     names = set(by_name(run(db, PLAN)))
     assert names == {'Acyclovir 400 mg', 'Ceftriaxone 1G', 'Para 500', 'Omeprazole 20mg', 'ORS', 'เซรุ่มงูเห่า', 'ยาจ่ายก่อนรับเข้า'}
     assert 'รายการว่างเปล่า' not in names              # คงเหลือ 0 และไม่มีการใช้ใน 90 วัน → ตัดออก
 
 
-def test_statuses_cover_all_six(db):
-    got = {n: r['สถานะสต็อก'] for n, r in by_name(run(db, PLAN)).items()}
-    assert got == {'Acyclovir 400 mg': 'เกิน Max', 'Ceftriaxone 1G': 'ต่ำกว่า Min', 'Para 500': 'หมด',
-                   'Omeprazole 20mg': 'เพียงพอ', 'ORS': 'ใกล้ Min', 'เซรุ่มงูเห่า': 'ไม่มีการใช้',
-                   'ยาจ่ายก่อนรับเข้า': 'หมด'}
+def test_columns_are_exactly_the_documented_facts(db):
+    rows = run(db, PLAN)
+    assert set(rows[0]) == set(planning.FACT_COLUMNS)
 
 
-def test_average_is_90_day_usage_divided_by_3_not_by_1(db):
-    """จุดผิดของ sheet เดิม: Acyclovir ใช้ 90 วัน = 699 → เฉลี่ย/เดือน ต้อง 233 (ไม่ใช่ 699)"""
+def test_acyclovir_facts(db):
     acy = by_name(run(db, PLAN))['Acyclovir 400 mg']
-    assert acy['ยอดใช้ 90 วัน'] == 699                 # ยอดใช้นอกช่วง 90 วัน (100) และของคลัง 2 ไม่นับ
-    assert acy['ใช้เฉลี่ย/เดือน'] == Decimal('233.00')
-    assert acy['Min stock'] == Decimal('233.00') and acy['Max stock'] == Decimal('699.00')
-    assert acy['ใช้เฉลี่ย/สัปดาห์'] == Decimal('53.62')   # 233 ÷ 4.345 = 53.6249… ปัดเป็น 53.62
+    assert acy['ยอดใช้'] == 699                        # ยอดใช้นอกช่วง 90 วัน (100) และของคลัง 2 ไม่นับ
+    assert acy['จำนวนวันที่มีข้อมูล'] == 90
     # 1553 (ใบ manual ล่าสุดที่อนุมัติ) + 0 − 699 · ใบเก่า / ใบไม่อนุมัติ / เบิกเข้าก่อนวันที่ในใบ (999) / คลังอื่น ไม่นับ
-    assert acy['ยอดคงเหลือปัจจุบัน'] == 854
-    assert acy['มูลค่าคงเหลือ'] == Decimal('1366.40')
-    assert acy['ใช้ได้อีก (เดือน)'] == Decimal('3.67') and acy['ควรเบิกเพิ่ม (หน่วย)'] == 0   # export HOSxP: 3.665
+    assert acy['ยอดคงเหลือ'] == 854 and acy['ยอดค้างเบิก'] == 0
+    assert acy['ราคาต่อหน่วย'] == Decimal('1.6') and acy['มียอดตั้งต้น'] is True
 
 
-def test_need_to_restock_math(db):
+def test_pack_size_comes_from_latest_request_or_item_master(db):
     rows = by_name(run(db, PLAN))
-    assert rows['Ceftriaxone 1G']['ควรเบิกเพิ่ม (หน่วย)'] == Decimal('826.00')      # Max 998 − คงเหลือ 172
-    assert rows['Ceftriaxone 1G']['ควรเบิกเพิ่ม (ปัดบรรจุ)'] == 850                  # ขนาดบรรจุ 25 จากใบเบิก (100 ÷ 4) → ปัดขึ้น
-    assert rows['Ceftriaxone 1G']['หน่วยบรรจุ'] == 'แพ็ค ละ 25 vial'
-    assert rows['เซรุ่มงูเห่า']['ควรเบิกเพิ่ม (หน่วย)'] == 0                          # ไม่มีการใช้ → Max 0
+    assert rows['Ceftriaxone 1G']['ขนาดบรรจุ'] == 25                      # ใบเบิกบอกจำนวนแพ็ค: 100 ÷ 4
+    assert rows['Para 500']['ขนาดบรรจุ'] == 100 and rows['Para 500']['ชื่อแพ็ค'] == 'กล่อง'     # จากข้อมูลหลักของรายการ
 
 
-def test_pack_size_rounding_applies_only_to_need(db):
-    para = by_name(run(db, PLAN))['Para 500']
-    assert para['ใช้เฉลี่ย/เดือน'] == Decimal('83.33') and para['Max stock'] == Decimal('250.00')   # ไม่ปัดเศษ
-    assert para['ควรเบิกเพิ่ม (หน่วย)'] == Decimal('250.00')
-    assert para['ควรเบิกเพิ่ม (ปัดบรรจุ)'] == 300                               # ปัดขึ้นเป็นทวีคูณของ 100
-    assert para['หน่วยบรรจุ'] == 'กล่อง ละ 100 tablet'
-
-
-def test_pending_requests_reduce_need_but_not_status(db):
+def test_pending_requests_are_summed_for_open_documents_only(db):
     omp = by_name(run(db, PLAN))['Omeprazole 20mg']
     # ขอเบิก 500 จ่ายแล้ว 200 → ค้าง 300 · ใบที่ปิดแล้ว/ยกเลิก/พักไว้/เก่าเกิน 90 วัน ไม่นับ · ใบจ่ายที่ยกเลิกไม่หักออก
     assert omp['ยอดค้างเบิก'] == 300
-    assert omp['ยอดคงเหลือปัจจุบัน'] == 500 and omp['ใช้เฉลี่ย/เดือน'] == Decimal('200.00')
-    assert omp['ควรเบิกเพิ่ม (หน่วย)'] == 0            # Max 600 − 500 − 300 < 0 → 0
-    assert omp['สถานะสต็อก'] == 'เพียงพอ'
+    assert omp['ยอดคงเหลือ'] == 500 and omp['ยอดใช้'] == 600
 
 
-def test_status_ignores_pending_requests(db):
-    """ORS: คงเหลือ 110 ≤ Min×1.2 → ใกล้ Min แม้จะมีของค้างเบิก (ของที่ยังไม่มาไม่ทำให้สถานะดีขึ้น)"""
-    assert by_name(run(db, PLAN))['ORS']['สถานะสต็อก'] == 'ใกล้ Min'
-
-
-def test_negative_balance_is_kept_and_flagged(db):
-    """จ่ายผู้ป่วยก่อนบันทึกรับเข้าระบบ → คำนวณได้ติดลบ: ไม่ปรับเป็น 0 เอง แต่จัดเป็น 'หมด' พร้อมหมายเหตุ"""
+def test_negative_balance_is_kept_without_price(db):
+    """จ่ายผู้ป่วยก่อนบันทึกรับเข้าระบบ → คำนวณได้ติดลบ: ไม่ปรับเป็น 0 เอง และไม่ทราบราคา (ไม่มีใบ manual)"""
     row = by_name(run(db, PLAN))['ยาจ่ายก่อนรับเข้า']
-    assert row['ยอดคงเหลือปัจจุบัน'] == -40 and row['สถานะสต็อก'] == 'หมด'
-    assert 'ยอดติดลบ' in row['หมายเหตุ'] and 'ไม่มียอดตั้งต้น' in row['หมายเหตุ']
-    assert row['มูลค่าคงเหลือ'] == 0                                  # มูลค่าไม่ติดลบ
-    assert row['ควรเบิกเพิ่ม (หน่วย)'] == 80                          # Max 40 − (−40)
-    assert by_name(run(db, PLAN))['Ceftriaxone 1G']['หมายเหตุ'] == ''
-    assert row['ใช้ได้อีก (เดือน)'] is None                            # ติดลบ → ว่าง ไม่แสดง "-x.xx เดือน"
-    assert by_name(run(db, PLAN))['Para 500']['ใช้ได้อีก (เดือน)'] == 0   # หมดพอดี (0) ยังแสดง 0
+    assert row['ยอดคงเหลือ'] == -40 and row['ราคาต่อหน่วย'] is None and row['มียอดตั้งต้น'] is False
+    assert row['ยอดใช้'] == 40
+
+
+def test_item_type_names_are_joined(db):
+    rows = by_name(run(db, PLAN))
+    assert rows['ORS']['ชนิด'] == 'วัสดุการแพทย์ทั่วไป' and rows['Para 500']['ชนิด'] == 'เวชภัณฑ์ยา'
 
 
 def test_balance_ignores_older_unapproved_and_pre_anchor_documents(db):
@@ -102,15 +80,17 @@ def test_balance_ignores_older_unapproved_and_pre_anchor_documents(db):
     assert acy['ยอดรับ'] == 1553                                      # ใบ manual ล่าสุดที่อนุมัติ (ไม่ใช่ 5 / 99999 / +999)
 
 
-def test_rows_are_ordered_by_urgency(db):
-    order = [r['สถานะสต็อก'] for r in run(db, PLAN)]
-    assert order == ['หมด', 'หมด', 'ต่ำกว่า Min', 'ใกล้ Min', 'เพียงพอ', 'เกิน Max', 'ไม่มีการใช้']
-    assert [r['ลำดับ'] for r in run(db, PLAN)] == [1, 2, 3, 4, 5, 6, 7]
-
-
-def test_item_type_names_are_joined(db):
-    rows = by_name(run(db, PLAN))
-    assert rows['ORS']['ชนิด'] == 'วัสดุการแพทย์ทั่วไป' and rows['Para 500']['ชนิด'] == 'เวชภัณฑ์ยา'
+def test_planner_on_real_facts_gives_the_expected_plan(db):
+    """facts จริงจาก PostgreSQL → planning.plan_rows ด้วยค่ามาตรฐาน (รอบ 2 + สำรอง 1 สัปดาห์) ได้แผนตามที่คำนวณมือ"""
+    rows = {r['ชื่อรายการ']: r for r in planning.plan_rows(run(db, PLAN), planning.PlanParams())}
+    got = {n: (r['สถานะ'], r['ควรเบิกเพิ่ม']) for n, r in rows.items()}
+    assert got == {'ยาจ่ายก่อนรับเข้า': ('หมด', 50),            # ใช้ 3.11/สัปดาห์ เป้าหมาย 10 − (−40)
+                   'Para 500': ('หมด', 100),                  # เป้าหมาย 59 → ปัดเป็นหน่วยบรรจุ 100
+                   'Ceftriaxone 1G': ('ควรเบิก', 75),         # เป้าหมาย 233 − 172 = 61 → ปัดเป็นทวีคูณของ 25
+                   'Omeprazole 20mg': ('เพียงพอ', 0), 'ORS': ('เพียงพอ', 0),
+                   'Acyclovir 400 mg': ('เกินคลัง', 0), 'เซรุ่มงูเห่า': ('ไม่มีการใช้', 0)}
+    assert rows['Acyclovir 400 mg']['มูลค่าคงคลัง'] == Decimal('1366.40')
+    assert rows['ยาจ่ายก่อนรับเข้า']['หมายเหตุ'] == 'ยอดติดลบ (อาจจ่ายก่อนรับเข้าระบบ) | ไม่มียอดตั้งต้น | ไม่ทราบราคา'
 
 
 # ── พารามิเตอร์ ──────────────────────────────────────────────────
@@ -119,27 +99,26 @@ def test_department_null_lists_every_department_on_separate_rows(db):
     acy = [r for r in run(db, PLAN, department_id=None) if r['ชื่อรายการ'] == 'Acyclovir 400 mg']
     by_dept = {r['คลังย่อย']: r for r in acy}
     assert set(by_dept) == {'ห้องจ่ายยา', 'กลุ่มงานการพยาบาล'}
-    assert by_dept['ห้องจ่ายยา']['ยอดคงเหลือปัจจุบัน'] == 854 and by_dept['ห้องจ่ายยา']['ยอดใช้ 90 วัน'] == 699
-    assert by_dept['กลุ่มงานการพยาบาล']['ยอดคงเหลือปัจจุบัน'] == 777
-    assert by_dept['กลุ่มงานการพยาบาล']['ยอดใช้ 90 วัน'] == 5000
+    assert by_dept['ห้องจ่ายยา']['ยอดคงเหลือ'] == 854 and by_dept['ห้องจ่ายยา']['ยอดใช้'] == 699
+    assert by_dept['กลุ่มงานการพยาบาล']['ยอดคงเหลือ'] == 777
+    assert by_dept['กลุ่มงานการพยาบาล']['ยอดใช้'] == 5000
 
 
 def test_department_filter_excludes_other_departments(db):
     rows = run(db, PLAN, department_id=2)
     assert {r['ชื่อรายการ'] for r in rows} == {'Acyclovir 400 mg'}
-    assert rows[0]['ยอดคงเหลือปัจจุบัน'] == 777
+    assert rows[0]['ยอดคงเหลือ'] == 777
 
 
-def test_min_max_months_are_parameters(db):
-    acy = by_name(run(db, PLAN, min_months=Decimal('2'), max_months=Decimal('4')))['Acyclovir 400 mg']
-    assert acy['Min stock'] == Decimal('466.00') and acy['Max stock'] == Decimal('932.00')
-    assert acy['สถานะสต็อก'] == 'เพียงพอ'               # 854 ระหว่าง Min×1.2 (559.2) กับ Max (932)
-
-
-def test_days_parameter_changes_window_and_average(db):
+def test_days_parameter_changes_the_usage_window(db):
     acy = by_name(run(db, PLAN, days=120))['Acyclovir 400 mg']
-    assert acy['ยอดใช้ 90 วัน'] == 799                  # หัวคอลัมน์คงที่ แต่ค่าตามช่วงที่เลือก (เพิ่ม 100 ที่ 100 วันก่อน)
-    assert acy['ใช้เฉลี่ย/เดือน'] == Decimal('199.75')  # 799 × 30 / 120
+    assert acy['ยอดใช้'] == 799                         # เพิ่ม 100 ที่ 100 วันก่อน
+    assert acy['จำนวนวันที่มีข้อมูล'] == 120            # คลัง 1 จ่ายมาตั้งแต่ 200 วันก่อน → ครบช่วง
+
+
+def test_min_max_months_are_parameters_of_the_stock_screen(db):
+    acy = by_name(run(db, STOCK, min_months=Decimal('2'), max_months=Decimal('4')))['Acyclovir 400 mg']
+    assert acy['Min'] == Decimal('466.00') and acy['Max'] == Decimal('932.00')
 
 
 # ── 01 หน้าจอแบบ HOSxP ───────────────────────────────────────────
@@ -151,17 +130,21 @@ def test_stock_screen_matches_plan_numbers(db):
     assert acy['มูลค่า'] == Decimal('1366.40')
     assert acy['ยอดรับ'] == 1553                        # export เดิม: Acyclovir ยอดรับ 1553
     assert acy['เฉลี่ยต่อเดือน'] == Decimal('233.0000') and acy['Max'] == Decimal('699.00') and acy['Min'] == Decimal('233.00')
+    assert acy['ใช้ได้อีก (เดือน)'] == Decimal('3.665')
     assert stock['Omeprazole 20mg']['ยอดรับ'] == 1100 and stock['Omeprazole 20mg']['ยอดคงเหลือ'] == 500   # 900 + เบิกเข้า 200
     assert stock['Para 500']['ยอดคงเหลือ'] == 0
+    assert stock['ยาจ่ายก่อนรับเข้า']['ใช้ได้อีก (เดือน)'] is None and stock['Para 500']['ใช้ได้อีก (เดือน)'] == 0
 
 
-def test_plan_and_stock_agree_for_every_item(db):
+def test_plan_facts_and_stock_screen_agree_for_every_item(db):
     plan, stock = by_name(run(db, PLAN)), by_name(run(db, STOCK))
     for name in plan:
-        assert plan[name]['ยอดคงเหลือปัจจุบัน'] == stock[name]['ยอดคงเหลือ'], name
-        assert plan[name]['ยอดใช้ 90 วัน'] == stock[name]['อัตราการใช้ (90 วัน)'], name
-        assert plan[name]['มูลค่าคงเหลือ'].quantize(Decimal('0.01')) == stock[name]['มูลค่า'].quantize(Decimal('0.01')), name
+        assert plan[name]['ยอดคงเหลือ'] == stock[name]['ยอดคงเหลือ'], name
+        assert plan[name]['ยอดใช้'] == stock[name]['อัตราการใช้ (90 วัน)'], name
         assert plan[name]['ยอดค้างเบิก'] == stock[name]['ยอดค้างเบิก'], name
+        price = plan[name]['ราคาต่อหน่วย']
+        value = max(plan[name]['ยอดคงเหลือ'], 0) * price if price is not None else Decimal(0)
+        assert value.quantize(Decimal('0.01')) == stock[name]['มูลค่า'].quantize(Decimal('0.01')), name
 
 
 # ── 03 ตรวจเทียบ ─────────────────────────────────────────────────
@@ -197,8 +180,10 @@ def test_average_uses_days_with_data_when_less_than_window(db):
     rows = run(db, PLAN, department_id=None)
     acy = {r['คลังย่อย']: r for r in rows if r['ชื่อรายการ'] == 'Acyclovir 400 mg'}
     assert acy['กลุ่มงานการพยาบาล']['จำนวนวันที่มีข้อมูล'] == 4
-    assert acy['กลุ่มงานการพยาบาล']['ใช้เฉลี่ย/เดือน'] == Decimal('37500.00')
     assert acy['ห้องจ่ายยา']['จำนวนวันที่มีข้อมูล'] == 90
-    assert acy['ห้องจ่ายยา']['ใช้เฉลี่ย/เดือน'] == Decimal('233.00')
+    planned = {r['คลังย่อย']: r for r in planning.plan_rows(rows, planning.PlanParams())
+               if r['ชื่อรายการ'] == 'Acyclovir 400 mg'}
+    assert planned['กลุ่มงานการพยาบาล']['ใช้เฉลี่ย/เดือน'] == Decimal('37500')       # 5000 × 30 ÷ 4
+    assert planned['ห้องจ่ายยา']['ใช้เฉลี่ย/เดือน'] == Decimal('233')                  # 699 × 30 ÷ 90
     stock = {r['คลังย่อย']: r for r in run(db, STOCK, department_id=None) if r['ชื่อรายการ'] == 'Acyclovir 400 mg'}
     assert stock['กลุ่มงานการพยาบาล']['Avg (วัน)'] == 4 and stock['กลุ่มงานการพยาบาล']['เฉลี่ยต่อเดือน'] == Decimal('37500.0000')

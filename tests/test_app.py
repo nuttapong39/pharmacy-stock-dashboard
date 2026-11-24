@@ -1,11 +1,10 @@
 import io
-from decimal import Decimal
 
 import pytest
 from openpyxl import load_workbook
 
-import data as data_mod
-from helpers import login, plan_row, stock_row
+import planning
+from helpers import fact_row, login, status_facts, stock_row
 
 
 @pytest.fixture
@@ -15,69 +14,128 @@ def logged(client):
 
 
 # ── หน้าหลัก ──────────────────────────────────────────────────────
-def test_dashboard_shows_cards_and_items(logged, fake):
-    fake.plan_rows = [
-        plan_row('Para 500', 'หมด', left=0, need=900),
-        plan_row('Amox 500', 'ต่ำกว่า Min', left=10, need=300),
-        plan_row('ORS', 'ใกล้ Min', left=120),
-        plan_row('Vit C', 'เพียงพอ'),
-        plan_row('NSS', 'เกิน Max'),
-        plan_row('เซรุ่ม', 'ไม่มีการใช้'),
-    ]
+def test_dashboard_shows_all_statuses_kpis_and_items(logged, fake):
+    fake.fact_rows = status_facts()
     html = logged.get('/').get_data(as_text=True)
-    for s in data_mod.STATUS_ORDER:
+    for s in planning.STATUS_ORDER:
         assert s in html
-    assert 'Para 500' in html and 'เซรุ่ม' in html
+    for name in ('หมดของ', 'วิกฤตมาก', 'ควรเบิกนะ', 'เกินคลังนี้', 'ไม่ได้ใช้เลย'):
+        assert name in html
     assert 'ข้อมูล ณ' in html and 'ห้องจ่ายยา' in html
+    for label in ('ต้องเบิกรอบนี้', 'มูลค่าเบิก', 'มูลค่าคงคลังรวม', 'สรุปตามสถานะ', 'สรุปตามชนิด', 'กลุ่ม ABC',
+                  'รายการวิกฤต', 'รายการมูลค่าเบิกสูงสุด', 'จำนวนรายการตามสถานะ', 'มูลค่าคงคลังตามสถานะ'):
+        assert label in html, label
 
 
-def test_summarize_counts_and_urgent_order():
-    rows = [plan_row('a', 'เพียงพอ'), plan_row('b', 'หมด', need=5), plan_row('c', 'ต่ำกว่า Min', need=2),
-            plan_row('d', 'ใกล้ Min'), plan_row('e', 'เกิน Max')]
-    s = data_mod.summarize(rows)
-    assert s['total_items'] == 5 and s['counts']['หมด'] == 1 and s['counts']['เกิน Max'] == 1
-    assert [r['ชื่อรายการ'] for r in s['urgent']] == ['b', 'c', 'd']          # คงลำดับจาก SQL
-    assert s['need_items'] == 2
-    assert s['total_value'] == Decimal('6832.00')
+def test_dashboard_has_three_bar_charts_without_inline_style(logged, fake):
+    fake.fact_rows = status_facts()
+    html = logged.get('/').get_data(as_text=True)
+    assert html.count('class="bars"') == 3 and '<rect' in html and ' style="' not in html
+
+
+def test_plan_table_has_all_excel_columns(logged, fake):
+    fake.fact_rows = status_facts()
+    html = logged.get('/').get_data(as_text=True)
+    for col in ('คงเหลือ', 'ค้างเบิก', 'ใช้/เดือน', 'ใช้/สัปดาห์', 'เป้าหมายคงคลัง', 'ควรเบิกเพิ่ม', 'พอใช้ (สัปดาห์)', 'ราคา/หน่วย',
+                'มูลค่าคงคลัง', 'มูลค่าเบิก', 'มูลค่าส่วนเกิน', 'มูลค่าการใช้/เดือน', 'ABC'):
+        assert f'>{col}</th>' in html, col
+    plan_table = html.split('id="plan-table"')[1].split('</table>')[0]
+    assert '>Min</th>' not in plan_table                       # "ใช้ทั้งสองวิธี" ปิดเป็นค่าเริ่มต้น
 
 
 def test_item_names_are_html_escaped(logged, fake):
-    fake.plan_rows = [plan_row('<script>alert(1)</script>')]
+    fake.fact_rows = [fact_row('<script>alert(1)</script>')]
     html = logged.get('/').get_data(as_text=True)
     assert '<script>alert(1)</script>' not in html and '&lt;script&gt;' in html
 
 
 def test_nulls_and_missing_values_do_not_crash(logged, fake):
-    fake.plan_rows = [plan_row('X', 'เพียงพอ', **{'ใช้ได้อีก (เดือน)': None, 'Min stock': None,
-                                                    'หน่วยบรรจุ': None, 'ชนิด': None})]
+    fake.fact_rows = [fact_row('X', price=None, pack=None, **{'ชนิด': None, 'ชื่อแพ็ค': None, 'คลังย่อย': None}),
+                      fact_row('Y', left=0, used=0, price=None)]
     fake.stock_rows = [stock_row('X', **{'ใช้ได้อีก (เดือน)': None, 'ชนิด': None})]
     assert logged.get('/').status_code == 200
 
 
 def test_empty_result_renders(logged, fake):
-    fake.plan_rows, fake.stock_rows = [], []
+    fake.fact_rows, fake.stock_rows = [], []
     r = logged.get('/')
-    assert r.status_code == 200 and 'รายการเร่งด่วน' in r.get_data(as_text=True)
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'ไม่มีรายการวิกฤต' in html
 
 
 def test_department_column_is_hidden_for_a_single_department(logged):
     html = logged.get('/').get_data(as_text=True)
-    assert '<th>คลังย่อย</th>' not in html
+    assert '>คลังย่อย</th>' not in html
 
 
 def test_department_column_appears_when_rows_span_several_departments(logged, fake):
-    fake.plan_rows = [plan_row('Acyclovir 400 mg', **{'คลังย่อย': 'ห้องจ่ายยา'}),
-                      plan_row('Acyclovir 400 mg', **{'คลังย่อย': 'กลุ่มงานการพยาบาล'})]
+    fake.fact_rows = [fact_row('Acyclovir 400 mg', **{'คลังย่อย': 'ห้องจ่ายยา'}),
+                      fact_row('Acyclovir 400 mg', **{'คลังย่อย': 'กลุ่มงานการพยาบาล'})]
     fake.stock_rows = [stock_row('Acyclovir 400 mg', **{'คลังย่อย': 'ห้องจ่ายยา'}),
                        stock_row('Acyclovir 400 mg', **{'คลังย่อย': 'กลุ่มงานการพยาบาล'})]
     html = logged.get('/').get_data(as_text=True)
-    assert html.count('<th>คลังย่อย</th>') == 2                        # ตารางวางแผน + ตารางยอดคงเหลือ
+    assert html.count('>คลังย่อย</th>') == 2                        # ตารางวางแผน + ตารางยอดคงเหลือ
     assert 'กลุ่มงานการพยาบาล' in html
 
 
 def test_partial_returns_fragment_not_full_page(logged):
     html = logged.get('/partials/live?bg=1').get_data(as_text=True)
-    assert '<html' not in html and 'data-panel="plan"' in html
+    assert '<html' not in html and 'data-panel="plan"' in html and 'data-panel="overview"' in html
+
+
+def test_banner_shows_days_with_data_not_the_window(logged, fake):
+    fake.fact_rows = [fact_row('A', days=40)]
+    assert 'ย้อนหลัง 40 วัน' in logged.get('/').get_data(as_text=True)
+
+
+# ── ค่าทดลอง (กรอกบนหน้าจอ ไม่บันทึก) ─────────────────────────────
+def test_default_values_are_shown_and_not_marked_as_trial(logged):
+    html = logged.get('/').get_data(as_text=True)
+    assert 'name="cycle"' in html and 'value="2"' in html and 'value="13"' in html
+    assert 'กำลังใช้<strong>ค่าทดลอง' not in html
+
+
+def test_trial_values_recalculate_and_are_flagged(logged, fake):
+    fake.fact_rows = [fact_row('ยาทดลอง', left=0, used=400, days=28)]                  # 100/สัปดาห์
+    base = logged.get('/partials/live').get_data(as_text=True)
+    assert 'เป้าหมายคงคลัง = ใช้/สัปดาห์ × 3 สัปดาห์' in base
+    html = logged.get('/partials/live?cycle=4&reserve=1&overstock=20').get_data(as_text=True)
+    assert 'เป้าหมายคงคลัง = ใช้/สัปดาห์ × 5 สัปดาห์' in html and 'กำลังใช้<strong>ค่าทดลอง' in html
+    assert 'data-v="500"' in html and 'data-v="300"' not in html                         # เป้าหมาย 500 แทน 300
+
+
+def test_trial_values_are_not_saved_for_other_requests(logged, fake):
+    logged.get('/?cycle=6&reserve=2&overstock=30')
+    html = logged.get('/').get_data(as_text=True)
+    assert 'กำลังใช้<strong>ค่าทดลอง' not in html and 'value="6"' not in html
+
+
+def test_full_page_keeps_trial_values_from_url(logged):
+    html = logged.get('/?cycle=4&reserve=0.5&overstock=20').get_data(as_text=True)
+    assert 'value="4"' in html and 'value="0.5"' in html and 'value="20"' in html and 'กำลังใช้<strong>ค่าทดลอง' in html
+
+
+def test_bad_trial_values_show_error_and_fall_back(logged):
+    html = logged.get('/?cycle=abc&overstock=999').get_data(as_text=True)
+    assert 'ต้องเป็นตัวเลข' in html and 'ต้องอยู่ระหว่าง' in html and 'กำลังใช้<strong>ค่าทดลอง' not in html
+
+
+def test_overstock_below_horizon_shows_warning(logged):
+    html = logged.get('/partials/live?cycle=8&reserve=8&overstock=10').get_data(as_text=True)
+    assert 'เกณฑ์เกินคลังน้อยกว่า' in html
+
+
+def test_polling_and_refresh_include_the_trial_form(logged):
+    html = logged.get('/').get_data(as_text=True)
+    assert html.count('hx-include="#plan-params"') == 2 and 'id="plan-params"' in html
+
+
+def test_minmax_columns_follow_the_saved_setting(app, logged, fake):
+    fake.fact_rows = status_facts()
+    assert 'ควรเบิก (Min/Max)' not in logged.get('/').get_data(as_text=True)
+    app.extensions['pharmacy']['plan_settings'].save(planning.PlanParams(show_minmax=True), 'admin1')
+    html = logged.get('/').get_data(as_text=True)
+    assert 'ควรเบิก (Min/Max)' in html and '>Min</th>' in html and '>Max</th>' in html
 
 
 # ── แคช: ภาระของ DB คงที่ ─────────────────────────────────────────
@@ -88,6 +146,14 @@ def test_many_requests_hit_hosxp_once_per_cache_window(app, fake):
         c.get('/')
         c.get('/partials/live?bg=1')
     assert fake.count(fake.plan_text) == 1 and fake.count(fake.stock_text) == 1
+
+
+def test_changing_trial_values_never_asks_hosxp_again(logged, fake):
+    """ค่าทดลองคำนวณใน Python — จะลองกี่ค่าก็ไม่เพิ่มภาระ HOSxP"""
+    logged.get('/')
+    for cycle in (1, 2, 3, 4):
+        logged.get(f'/partials/live?cycle={cycle}')
+    assert fake.count(fake.plan_text) == 1
 
 
 def test_cache_is_refreshed_after_ttl(app, logged, fake, monkeypatch):
@@ -103,11 +169,12 @@ def test_cache_is_refreshed_after_ttl(app, logged, fake, monkeypatch):
 def test_outage_without_cache_shows_message_not_500(app, logged, fake):
     fake.down = True
     r = logged.get('/')
-    assert r.status_code == 200 and 'ติดต่อ HOSxP ไม่ได้' in r.get_data(as_text=True)
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'ติดต่อ HOSxP ไม่ได้' in html and 'name="cycle"' in html      # ฟอร์มค่าทดลองยังอยู่
 
 
 def test_outage_with_cache_shows_stale_banner_and_old_data(app, logged, fake, monkeypatch):
-    fake.plan_rows = [plan_row('ยาเก่า')]
+    fake.fact_rows = [fact_row('ยาเก่า')]
     logged.get('/')
     cache = app.extensions['pharmacy']['data'].cache
     base = cache._clock()
@@ -118,29 +185,79 @@ def test_outage_with_cache_shows_stale_banner_and_old_data(app, logged, fake, mo
 
 
 # ── export ───────────────────────────────────────────────────────
-def _sheet(client):
-    r = client.get('/export/plan.xlsx')
+def _book(client, query=''):
+    r = client.get('/export/plan.xlsx' + query)
     assert r.status_code == 200
     assert r.mimetype == 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     assert 'attachment' in r.headers['Content-Disposition']
-    return load_workbook(io.BytesIO(r.data)).active
+    return load_workbook(io.BytesIO(r.data))
 
 
-def test_export_lists_only_items_needing_restock_with_numeric_cells(logged, fake):
-    fake.plan_rows = [plan_row('จ่ายครบ', 'เพียงพอ', need=0),
-                      plan_row('ต้องเบิก', 'ต่ำกว่า Min', left=5, need=Decimal('1200'))]
-    ws = _sheet(logged)
-    names = [ws.cell(row=r, column=2).value for r in range(5, ws.max_row + 1)]
-    assert names == ['ต้องเบิก']
-    need_col = next(c for c in range(1, ws.max_column + 1) if ws.cell(row=4, column=c).value == 'ควรเบิกเพิ่ม (ปัดบรรจุ)')
-    value = ws.cell(row=5, column=need_col).value
-    assert isinstance(value, (int, float)) and value == 1200
+def _header(ws, row=4):
+    return {ws.cell(row=row, column=c).value: c for c in range(1, ws.max_column + 1)}
+
+
+def _all_text(ws):
+    return ' '.join(str(c.value) for row in ws.iter_rows() for c in row if c.value is not None)
+
+
+def test_export_has_three_sheets(logged, fake):
+    fake.fact_rows = status_facts()
+    assert _book(logged).sheetnames == ['สรุป', 'ต้องเบิกรอบนี้', 'ข้อมูลทั้งหมด']
+
+
+def test_export_need_sheet_lists_only_items_to_restock_in_urgency_order(logged, fake):
+    fake.fact_rows = status_facts()
+    ws = _book(logged)['ต้องเบิกรอบนี้']
+    cols = _header(ws)
+    names = [ws.cell(row=r, column=cols['ชื่อรายการ']).value for r in range(5, ws.max_row + 1)]
+    assert names == ['หมดของ', 'วิกฤตมาก', 'ควรเบิกนะ']                       # เพียงพอ/เกินคลัง/ไม่ใช้ ไม่ต้องเบิก
+    need = [ws.cell(row=r, column=cols['ควรเบิกเพิ่ม (ปัดบรรจุ)']).value for r in range(5, 8)]
+    assert need == [300, 250, 100] and all(isinstance(v, (int, float)) for v in need)
+    assert ws.cell(row=5, column=cols['ลำดับ']).value == 1
+
+
+def test_export_all_sheet_has_every_item_and_numeric_money_cells(logged, fake):
+    fake.fact_rows = status_facts()
+    ws = _book(logged)['ข้อมูลทั้งหมด']
+    cols = _header(ws)
+    assert ws.max_row - 4 == 6
+    value = ws.cell(row=5, column=cols['มูลค่าเบิก (บาท)']).value
+    assert isinstance(value, (int, float)) and value == pytest.approx(300 * 1.6)
+
+
+def test_export_summary_sheet_prints_parameters_and_kpis(logged, fake):
+    fake.fact_rows = status_facts()
+    text = _all_text(_book(logged)['สรุป'])
+    assert 'ค่ามาตรฐาน' in text and 'รอบการเบิก 2 สัปดาห์' in text and 'ต้องเบิกรอบนี้' in text and 'สรุปตามสถานะ' in text
+    assert 'ค่าทดลอง' not in text
+
+
+def test_export_uses_trial_values_from_the_query_string(logged, fake):
+    fake.fact_rows = status_facts()
+    book = _book(logged, '?cycle=4&reserve=1&overstock=20')
+    text = _all_text(book['สรุป'])
+    assert 'ค่าทดลอง' in text and 'รอบการเบิก 4 สัปดาห์' in text
+    ws = book['ต้องเบิกรอบนี้']
+    cols = _header(ws)
+    assert ws.cell(row=5, column=cols['ควรเบิกเพิ่ม (ปัดบรรจุ)']).value == 500          # เป้าหมาย 100 × 5 สัปดาห์
+
+
+def test_export_with_bad_trial_values_is_400(logged):
+    assert logged.get('/export/plan.xlsx?cycle=0').status_code == 400
+
+
+def test_export_includes_minmax_columns_when_enabled(app, logged, fake):
+    fake.fact_rows = status_facts()
+    app.extensions['pharmacy']['plan_settings'].save(planning.PlanParams(show_minmax=True), 'admin1')
+    cols = _header(_book(logged)['ข้อมูลทั้งหมด'])
+    assert {'Min stock', 'Max stock', 'ควรเบิกเพิ่ม (Min/Max)'} <= set(cols)
 
 
 def test_export_formula_injection_is_neutralised(logged, fake):
-    fake.plan_rows = [plan_row('=HYPERLINK("http://evil","x")', 'หมด', left=0, need=10)]
-    ws = _sheet(logged)
-    cell = ws.cell(row=5, column=2)
+    fake.fact_rows = [fact_row('=HYPERLINK("http://evil","x")', left=0, used=400, days=28)]
+    ws = _book(logged)['ต้องเบิกรอบนี้']
+    cell = ws.cell(row=5, column=_header(ws)['ชื่อรายการ'])
     assert cell.data_type == 's' and cell.value.startswith('=')
 
 
@@ -162,13 +279,16 @@ def test_security_headers_and_no_store(logged):
 
 
 def test_pages_contain_no_inline_scripts_or_styles(logged, client):
-    for html in (logged.get('/').get_data(as_text=True),):
+    for url in ('/', '/settings'):
+        html = logged.get(url).get_data(as_text=True)
         assert '<style' not in html and ' style="' not in html
         assert '<script>' not in html            # ทุก <script> ต้องมี src (CSP)
 
 
 def test_no_external_resources_are_referenced(logged, client):
-    for html in (logged.get('/').get_data(as_text=True), client.get('/login').get_data(as_text=True)):
+    pages = (logged.get('/').get_data(as_text=True), logged.get('/settings').get_data(as_text=True),
+             client.get('/login').get_data(as_text=True))
+    for html in pages:
         assert 'http://' not in html.replace('http://localhost', '') and 'https://' not in html
         assert '//cdn' not in html and 'googleapis' not in html
 
@@ -189,6 +309,7 @@ def test_app_refuses_to_start_without_secret_key(tmp_path, fake, queries):
 def test_app_only_ever_sends_select_to_hosxp(logged, fake):
     logged.get('/')
     logged.get('/export/plan.xlsx')
+    logged.get('/settings')
     login(logged, 'plain1', 'plainpw')
     assert fake.calls
     for sql, _ in fake.calls:
