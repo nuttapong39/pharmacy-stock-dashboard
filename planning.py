@@ -36,6 +36,8 @@ S_OUT, S_CRITICAL, S_NEED, S_OK, S_OVER, S_IDLE = 'หมด', 'วิกฤต'
 STATUS_ORDER = (S_OUT, S_CRITICAL, S_NEED, S_OK, S_OVER, S_IDLE)
 STATUS_CLASS = {S_OUT: 'out', S_CRITICAL: 'low', S_NEED: 'near', S_OK: 'ok', S_OVER: 'over', S_IDLE: 'idle'}
 URGENT = (S_OUT, S_CRITICAL)
+STATUS_HELP = {S_OUT: 'คงเหลือ 0 หรือติดลบ', S_CRITICAL: 'พอใช้ไม่ถึง 1 สัปดาห์', S_NEED: 'คงเหลือต่ำกว่าเป้าหมายคงคลัง',
+               S_OK: 'มีพอถึงรอบเบิกถัดไป', S_OVER: 'พอใช้เกินเกณฑ์เกินคลัง', S_IDLE: 'ไม่มียอดจ่ายในช่วงข้อมูล'}
 
 NOTE_NEGATIVE = 'ยอดติดลบ (อาจจ่ายก่อนรับเข้าระบบ)'
 NOTE_NO_BASE = 'ไม่มียอดตั้งต้น'

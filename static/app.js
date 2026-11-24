@@ -81,7 +81,7 @@
       tr.hidden = !ok;
       if (ok) shown += 1;
     });
-    count.textContent = shown + ' / ' + total + ' รายการ';
+    count.textContent = shown ? shown + ' / ' + total + ' รายการ' : 'ไม่พบรายการที่ตรงกับตัวกรอง';
   }
 
   // ── เรียงตามหัวคอลัมน์ (คลิกครั้งแรกน้อย→มาก, ครั้งถัดไปสลับ) ──
@@ -200,6 +200,7 @@
       if (nt) { var open = nt.classList.toggle('is-open'); swapLabel(sa, open); }
       return;
     }
+    if (e.target.closest('[data-print]')) { window.print(); return; }
     var go = e.target.closest('[data-goto-tab]');
     if (go) { setTab(go.getAttribute('data-goto-tab')); window.scrollTo(0, 0); }
   });

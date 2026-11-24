@@ -16,14 +16,16 @@
   </ul>
   {% else %}<p class="muted">{{ empty }}</p>{% endif %}
 {%- endmacro %}
-{% if oob %}<div id="focus" hx-swap-oob="innerHTML">{% include '_focus.html' %}</div>{% endif %}
+{% if oob %}<div id="focus" hx-swap-oob="innerHTML">{% include '_focus.html' %}</div>
+{% if not error %}<span id="tab-need-count" class="tab-count" hx-swap-oob="true">{{ summary.need_items if summary.need_items else '' }}</span>{% endif %}{% endif %}
 {% if not error %}
 
   {# ── 1) ต้องเบิกรอบนี้: รายการที่ต้องทำใบเบิก เรียงตามความเร่งด่วน ──────────── #}
   <section class="panel" data-panel="need">
     <h2 class="sec-title">รายการที่ต้องเบิก
       <span class="count-pill count-pill-brand">{{ summary.need_items|num }} รายการ</span>
-      <span class="muted">เรียงจากเร่งด่วนที่สุด</span></h2>
+      <span class="muted">เรียงจากเร่งด่วนที่สุด</span>
+      {% if summary.need_list %}<button type="button" class="btn btn-soft btn-sm print-btn" data-print>พิมพ์รายการ</button>{% endif %}</h2>
     {% if summary.need_list %}
     <div class="tablewrap">
       <table class="grid need-table" id="need-table">
@@ -41,11 +43,13 @@
               <span class="sub">{{ r['หน่วย'] }}{% if r['หมายเหตุ'] %} · {{ r['หมายเหตุ'] }}{% endif %}</span>
             </td>
             {% if multi_dept %}<td class="muted" data-label="คลังย่อย">{{ r['คลังย่อย'] }}</td>{% endif %}
-            <td data-label="สถานะ"><span class="badge st-{{ cls }}">{{ icon('st-' ~ cls) }}{{ r['สถานะ'] }}</span></td>
+            <td data-label="สถานะ"><span class="badge st-{{ cls }}" title="{{ status_help[r['สถานะ']] }}">{{ icon('st-' ~ cls) }}{{ r['สถานะ'] }}</span></td>
             <td class="r" data-label="คงเหลือ">{{ r['ยอดคงเหลือ']|num }}</td>
             <td class="r" data-label="ค้างเบิก">{{ r['ยอดค้างเบิก']|num }}</td>
             <td class="r" data-label="พอใช้ (สัปดาห์)">{{ r['พอใช้ (สัปดาห์)']|num(1) }}</td>
-            <td class="r need" data-label="ควรเบิกเพิ่ม"><strong>{{ r['ควรเบิกเพิ่ม']|num }}</strong>{% if r['หน่วยบรรจุ'] %}<span class="sub">บรรจุ {{ r['หน่วยบรรจุ'] }}</span>{% endif %}</td>
+            <td class="r need" data-label="ควรเบิกเพิ่ม"><strong>{{ r['ควรเบิกเพิ่ม']|num }}</strong>
+              <span class="sub how">เป้าหมาย {{ r['เป้าหมายคงคลัง']|num }} − คงเหลือ {{ r['ยอดคงเหลือ']|num }} − ค้างเบิก {{ r['ยอดค้างเบิก']|num }}</span>
+              {% if r['หน่วยบรรจุ'] %}<span class="sub">ปัดตามบรรจุ {{ r['หน่วยบรรจุ'] }}</span>{% endif %}</td>
             <td class="r" data-label="มูลค่าเบิก (บาท)">{{ r['มูลค่าเบิก']|num if r['ราคา/หน่วย'] is not none else '–' }}</td>
           </tr>
         {% endfor %}
@@ -66,7 +70,7 @@
     <div class="chips" role="group" aria-label="กรองตามสถานะ">
       <button type="button" class="chip is-active" data-filter-status="">ทั้งหมด <b>{{ summary.total_items|num }}</b></button>
       {% for b in summary.by_status %}
-      <button type="button" class="chip st-{{ b.cls }}" data-filter-status="{{ b.status }}">{{ b.status }} <b>{{ b.count|num }}</b></button>
+      <button type="button" class="chip st-{{ b.cls }}" data-filter-status="{{ b.status }}" title="{{ status_help[b.status] }}">{{ b.status }} <b>{{ b.count|num }}</b></button>
       {% endfor %}
     </div>
     <div class="tablewrap tall">
@@ -91,7 +95,7 @@
               <span class="sub">{{ r['หน่วย'] }}{% if r['ชนิด'] %} · {{ r['ชนิด'] }}{% endif %}{% if r['หมายเหตุ'] %} · {{ r['หมายเหตุ'] }}{% endif %}</span>
             </td>
             {% if multi_dept %}<td class="muted" data-label="คลังย่อย" data-v="{{ r['คลังย่อย'] or '' }}">{{ r['คลังย่อย'] }}</td>{% endif %}
-            <td data-label="สถานะ" data-v="{{ loop.index }}"><span class="badge st-{{ cls }}">{{ icon('st-' ~ cls) }}{{ r['สถานะ'] }}</span></td>
+            <td data-label="สถานะ" data-v="{{ loop.index }}"><span class="badge st-{{ cls }}" title="{{ status_help[r['สถานะ']] }}">{{ icon('st-' ~ cls) }}{{ r['สถานะ'] }}</span></td>
             <td class="r" data-label="คงเหลือ" data-v="{{ r['ยอดคงเหลือ'] }}">{{ r['ยอดคงเหลือ']|num }}</td>
             <td class="r" data-label="ค้างเบิก" data-v="{{ r['ยอดค้างเบิก'] }}">{{ r['ยอดค้างเบิก']|num }}</td>
             <td class="r" data-label="ใช้/สัปดาห์" data-v="{{ r['ใช้เฉลี่ย/สัปดาห์'] }}">{{ r['ใช้เฉลี่ย/สัปดาห์']|num(1) }}</td>

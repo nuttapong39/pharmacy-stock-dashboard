@@ -405,3 +405,34 @@ def test_app_only_ever_sends_select_to_hosxp(logged, fake):
     for sql, _ in fake.calls:
         head = sql.lstrip().upper()
         assert head.startswith(('SELECT', 'WITH', '--')), sql[:60]
+
+
+# ── ส่วนเสริมของ UI ──────────────────────────────────────────────
+def test_need_tab_shows_how_each_number_is_calculated(logged, fake):
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=100, used=400, days=28, pending=20)]            # เป้าหมาย 300
+    need = logged.get('/').get_data(as_text=True).split('id="need-table"')[1].split('</table>')[0]
+    assert 'เป้าหมาย 300 − คงเหลือ 100 − ค้างเบิก 20' in need and '>180<' in need
+
+
+def test_tab_badge_counts_items_to_restock_and_is_updated_by_the_partial(logged, fake):
+    fake.fact_rows = status_facts()
+    assert 'id="tab-need-count">3<' in logged.get('/').get_data(as_text=True).replace('\n', '')
+    assert 'id="tab-need-count" class="tab-count" hx-swap-oob="true">3<' in logged.get('/partials/live').get_data(as_text=True).replace('\n', '')
+
+
+def test_statuses_explain_themselves_with_tooltips(logged, fake):
+    fake.fact_rows = status_facts()
+    html = logged.get('/').get_data(as_text=True)
+    for status, help_text in planning.STATUS_HELP.items():
+        assert f'title="{help_text}"' in html, status
+    assert set(planning.STATUS_HELP) == set(planning.STATUS_ORDER)
+
+
+def test_need_tab_has_a_print_button_only_when_there_is_something_to_print(logged, fake):
+    fake.fact_rows = status_facts()
+    assert 'data-print' in logged.get('/').get_data(as_text=True)
+
+
+def test_no_print_button_without_items(logged, fake):
+    fake.fact_rows = [fact_row('พอแล้ว', left=500, used=400, days=28)]
+    assert 'data-print' not in logged.get('/').get_data(as_text=True)

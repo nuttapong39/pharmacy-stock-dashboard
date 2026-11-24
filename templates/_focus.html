@@ -40,6 +40,9 @@
         {% endif %}
       {% endfor %}
     </svg>
+    <ul class="legend" aria-label="จำนวนรายการตามสถานะ">
+      {% for b in summary.by_status %}{% if b.count %}<li class="st-{{ b.cls }}"><i></i>{{ b.status }} <b>{{ b.count|num }}</b></li>{% endif %}{% endfor %}
+    </ul>
     <ul class="meta focus-meta">
       <li>{{ icon('clock') }}<span>ข้อมูล ณ <strong>{{ fetched_at|thdatetime }}</strong></span></li>
       <li>{{ icon('calendar') }}<span>อัตราการใช้จากข้อมูลย้อนหลัง {{ days }} วัน</span></li>

@@ -104,6 +104,7 @@ def create_app(settings=None, hosxp=None, queries=None):
             'summary': summary,
             'status_order': planning.STATUS_ORDER,
             'status_class': planning.STATUS_CLASS,
+            'status_help': planning.STATUS_HELP,
             'charts': {
                 'status_count': bar_rows([(b['status'], b['count'], 'st-' + b['cls'], fmt_num(b['count'])) for b in by_status]),
                 'top_value': bar_rows([(r[planning.C_NAME], r[planning.C_NEED_VALUE], 'bar-brand',

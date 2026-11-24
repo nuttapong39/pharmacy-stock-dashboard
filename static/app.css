@@ -204,7 +204,18 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; }
 .focus-urgent .i { color: #fecaca; }
 .focus-actions { display: flex; flex-direction: column; gap: .5rem; align-items: stretch; }
 .btn-lg { min-height: 52px; padding: .7rem 1.6rem; font-size: 1.1rem; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
-.focus .statusbar { grid-column: 1 / -1; margin: .6rem 0 0; height: 8px; background: rgba(255, 255, 255, .25); }
+.focus .statusbar { grid-column: 1 / -1; margin: .7rem 0 0; height: 14px; border-radius: 7px; background: #fff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .55); }
+/* สีสว่างขึ้นให้ตัดกับพื้นเขียวเข้ม + เส้นคั่นขาวระหว่างช่วง (ไม่ให้สีกลืนกัน) */
+.focus .statusbar rect { stroke: #fff; stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.focus .statusbar rect.st-out { fill: #ef4444; } .focus .statusbar rect.st-low { fill: #f97316; } .focus .statusbar rect.st-near { fill: #facc15; }
+.focus .statusbar rect.st-ok { fill: #22c55e; } .focus .statusbar rect.st-over { fill: #60a5fa; } .focus .statusbar rect.st-idle { fill: #94a3b8; }
+.legend { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .25rem 1.1rem; list-style: none; margin: .45rem 0 0; padding: 0; font-size: .85rem; }
+.legend li { display: inline-flex; align-items: center; gap: .4rem; }
+.legend i { width: .8rem; height: .8rem; border-radius: 50%; border: 2px solid #fff; display: inline-block; }
+.legend b { font-variant-numeric: tabular-nums; }
+.legend .st-out i { background: #ef4444; } .legend .st-low i { background: #f97316; } .legend .st-near i { background: #facc15; }
+.legend .st-ok i { background: #22c55e; } .legend .st-over i { background: #60a5fa; } .legend .st-idle i { background: #94a3b8; }
 .focus .focus-meta { grid-column: 1 / -1; margin: .5rem 0 0; color: rgba(255, 255, 255, .85); font-size: .85rem; }
 .focus .focus-meta strong { color: #fff; }
 .focus + .banner, .banner + .focus { margin-top: .6rem; }
@@ -257,6 +268,12 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; }
 .chip.is-active.st-out { background: var(--out); } .chip.is-active.st-low { background: var(--low); } .chip.is-active.st-near { background: var(--near); }
 .chip.is-active.st-ok { background: var(--ok); } .chip.is-active.st-over { background: var(--over); } .chip.is-active.st-idle { background: var(--idle); }
 .chip.is-active { color: #fff; }
+.tab-count { display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 .35rem; border-radius: 999px;
+  background: var(--out); color: #fff; font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tab-count:empty { display: none; }
+.tab.is-active .tab-count { background: #fff; color: var(--g-deep); }
+.sub.how { color: var(--muted); }
+.print-btn { margin-left: auto; }
 /* ตารางรายการต้องเบิก: แสดง 10 แถวแรก */
 .need-table:not(.is-open) tr.extra { display: none; }
 .need-table .need strong { font-size: 1.3rem; color: var(--g-deep); }
@@ -267,7 +284,7 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; }
 .note-line { display: flex; align-items: center; gap: .5rem; margin: .7rem 0 0; padding: .5rem .8rem; border-radius: 10px; background: var(--near-bg); color: #713f12; }
 .note-line .i { color: var(--near); }
 .sumgrid, .lists, .charts { display: grid; gap: 1rem; margin-top: 1.4rem; }
-.sumgrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+.sumgrid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
 .lists { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
 .charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
 .sub-title { font-size: 1rem; margin: 0 0 .5rem; display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; }
@@ -362,4 +379,12 @@ th.sort-asc::after { content: " \25B2"; font-size: .7em; } th.sort-desc::after {
   .grid td.need { background: var(--surface-2); border-radius: 8px; padding: .3rem .5rem; }
   .grid td.need .sub { display: none; }
 }
-@media print { .tabs, .filters, .topbar, .hero-actions { display: none; } .hero { color: #000; background: none; box-shadow: none; } }
+@media print {
+  body { background: #fff; padding: 0; font-size: 12px; }
+  .tabs, .filters, .topbar, .hero-actions, .params, .checks, .focus-actions, .focus .statusbar, .focus .legend, .focus-meta, .more, .print-btn, .btn { display: none !important; }
+  .focus { color: #000; background: none; box-shadow: none; border: 1px solid #999; padding: .6rem 1rem; }
+  .focus-n { font-size: 2.4rem; }
+  .tablewrap, .tablewrap.tall { max-height: none; overflow: visible; box-shadow: none; }
+  .need-table tr.extra { display: table-row; }                       /* พิมพ์ครบทุกแถว ไม่ใช่แค่ 10 อันดับแรก */
+  .grid td:first-child, .grid th:first-child { position: static; }
+}
