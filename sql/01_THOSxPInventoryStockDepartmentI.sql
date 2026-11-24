@@ -105,6 +105,16 @@ usage AS (
     FROM (SELECT * FROM dispense UNION ALL SELECT * FROM transfer_out) x
     GROUP BY 1, 2
 ),
+-- ระบบเพิ่งเริ่มบันทึกการจ่าย (16 ต.ค. 2569): ข้อมูลยังไม่ถึง 90 วัน ห้ามหารด้วย 90 ตรง ๆ
+-- จำนวนวันที่มีข้อมูลจริงของแต่ละคลังย่อย = นับจากวันจ่ายแรก ถึงวันนี้ (รวมทั้งสองวัน) ไม่เกิน days
+data_span AS (
+    SELECT o.department_id,
+           GREATEST(1, LEAST(p.days, current_date - min(o.request_date) + 1)) AS data_days
+    FROM stock_opitemrece o
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
+    GROUP BY o.department_id, p.days
+),
 
 -- ยอดค้างเบิกจากคลังหลัก [A5]
 drawn_by_request AS (
@@ -148,10 +158,11 @@ base AS (
            COALESCE(b.left_value, 0)  AS left_value,
            COALESCE(pd.pending_qty, 0) AS pending_qty,
            COALESCE(u.used_qty, 0)    AS used_qty,
-           COALESCE(u.used_qty, 0) * 30.0 / p.days AS avg_month,   -- 90 วัน → ÷ 3
-           p.days, p.min_months, p.max_months
+           COALESCE(u.used_qty, 0) * 30.0 / COALESCE(ds.data_days, p.days) AS avg_month,   -- ÷ วันที่มีข้อมูลจริง (≤ 90) × 30
+           COALESCE(ds.data_days, p.days) AS days, p.min_months, p.max_months
     FROM keys k
     CROSS JOIN params p
+    LEFT JOIN data_span ds        ON ds.department_id = k.department_id
     JOIN stock_item si            ON si.item_id = k.item_id
     LEFT JOIN stock_item_type t   ON t.item_type = si.item_type
     LEFT JOIN stock_department d  ON d.department_id = k.department_id

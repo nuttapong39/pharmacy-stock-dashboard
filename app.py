@@ -66,7 +66,8 @@ def create_app(settings=None, hosxp=None, queries=None):
             'status_class': data_mod.STATUS_CLASS,
             'department_label': (plan.rows[0].get('คลังย่อย') if plan.rows and plan.rows[0].get('คลังย่อย')
                                  else 'คลังย่อยห้องจ่ายยา'),
-            'days': settings.days,
+            # จำนวนวันที่มีข้อมูลการจ่ายจริง (ระบบใหม่อาจยังไม่ถึง settings.days) — ใช้แสดงบนหน้าจอ
+            'days': data_mod.data_days(plan.rows, settings.days),
             # DEPARTMENT_ID ว่าง = ทุกคลังย่อย → SQL แยกแถวต่อคลัง จึงต้องมีคอลัมน์บอกว่าแถวไหนของคลังไหน
             'multi_dept': len({r.get('คลังย่อย') for r in plan.rows}) > 1,
         }

@@ -188,3 +188,17 @@ def test_connection_is_read_only_and_writes_are_refused(db):
             conn.execute('CREATE TEMP TABLE should_fail (x int)')
         conn.rollback()
     assert h.fetch('SELECT count(*) AS n FROM stock_item')[0]['n'] == 8        # ข้อมูลไม่เปลี่ยน
+
+
+# ── ข้อมูลการจ่ายยังไม่ถึง 90 วัน (ระบบเพิ่งเริ่มบันทึก) ──────────────────────
+def test_average_uses_days_with_data_when_less_than_window(db):
+    """คลัง 2 เริ่มมีการจ่ายเมื่อ 3 วันก่อน → ข้อมูล 4 วัน (นับรวมวันแรกและวันนี้): ใช้ 5000 → 5000 × 30 ÷ 4 = 37,500/เดือน
+    คลัง 1 มีการจ่ายตั้งแต่ 200 วันก่อน → ใช้ครบ 90 วัน (ค่าเดิมไม่เปลี่ยน)"""
+    rows = run(db, PLAN, department_id=None)
+    acy = {r['คลังย่อย']: r for r in rows if r['ชื่อรายการ'] == 'Acyclovir 400 mg'}
+    assert acy['กลุ่มงานการพยาบาล']['จำนวนวันที่มีข้อมูล'] == 4
+    assert acy['กลุ่มงานการพยาบาล']['ใช้เฉลี่ย/เดือน'] == Decimal('37500.00')
+    assert acy['ห้องจ่ายยา']['จำนวนวันที่มีข้อมูล'] == 90
+    assert acy['ห้องจ่ายยา']['ใช้เฉลี่ย/เดือน'] == Decimal('233.00')
+    stock = {r['คลังย่อย']: r for r in run(db, STOCK, department_id=None) if r['ชื่อรายการ'] == 'Acyclovir 400 mg'}
+    assert stock['กลุ่มงานการพยาบาล']['Avg (วัน)'] == 4 and stock['กลุ่มงานการพยาบาล']['เฉลี่ยต่อเดือน'] == Decimal('37500.0000')

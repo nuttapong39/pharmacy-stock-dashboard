@@ -23,11 +23,12 @@ C_NEED_PACK = 'ควรเบิกเพิ่ม (ปัดบรรจุ)'
 C_PACK = 'หน่วยบรรจุ'
 C_MONTHS_LEFT = 'ใช้ได้อีก (เดือน)'
 C_USED = 'ยอดใช้ 90 วัน'
+C_DATA_DAYS = 'จำนวนวันที่มีข้อมูล'
 C_NOTE = 'หมายเหตุ'
 C_VALUE = 'มูลค่าคงเหลือ'
 
 PLAN_COLUMNS = (C_NAME, C_UNIT, C_TYPE, C_STATUS, C_LEFT, C_PENDING, C_AVG_MONTH, C_MIN, C_MAX,
-                C_NEED, C_NEED_PACK, C_PACK, C_MONTHS_LEFT, C_USED, C_NOTE, C_VALUE)
+                C_NEED, C_NEED_PACK, C_PACK, C_MONTHS_LEFT, C_USED, C_DATA_DAYS, C_NOTE, C_VALUE)
 # 01 — ยอดคงเหลือแบบหน้าจอ HOSxP
 STOCK_COLUMNS = ('ชื่อรายการ', 'หน่วย', 'ชนิด', 'ยอดรับ', 'ยอดคงเหลือ',
                  'มูลค่า', 'ยอดค้างเบิก', 'ใช้ได้อีก (เดือน)', 'Max', 'Min', 'อัตราการใช้ (90 วัน)', 'เฉลี่ยต่อเดือน')
@@ -40,6 +41,12 @@ URGENT = ('หมด', 'ต่ำกว่า Min', 'ใกล้ Min')
 
 def _num(v):
     return v if isinstance(v, (int, float, Decimal)) else Decimal(0)
+
+
+def data_days(plan_rows, default):
+    """จำนวนวันที่มีข้อมูลการจ่ายจริง = ค่ามากสุดที่ SQL รายงาน (หลายคลังย่อยอาจเริ่มไม่พร้อมกัน) ไม่มีแถว → default"""
+    days = [int(r[C_DATA_DAYS]) for r in plan_rows if isinstance(r.get(C_DATA_DAYS), (int, float, Decimal))]
+    return max(days) if days else default
 
 
 def summarize(plan_rows, urgent_limit=12):

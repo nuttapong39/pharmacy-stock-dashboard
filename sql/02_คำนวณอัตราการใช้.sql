@@ -7,7 +7,8 @@
 --  นิยามคำทั้งหมดอยู่ใน CONTEXT.md
 --
 --  ✅ แก้จุดผิดของ sheet เดิม: sheet เดิมเอา "ยอดใช้ 90 วัน" หาร 1 เดือน → ค่าเกินจริง 3 เท่า
---     ที่นี่ ใช้เฉลี่ย/เดือน = ยอดใช้ 90 วัน ÷ 3
+--     ที่นี่ ใช้เฉลี่ย/เดือน = ยอดใช้ ÷ จำนวนวันที่มีข้อมูลจริง (ไม่เกิน 90) × 30
+--     (ระบบเริ่มบันทึกการจ่ายไม่ถึง 90 วัน — หาร 90 ตรง ๆ จะต่ำกว่าจริง)
 --
 --  สถานะสต็อก (คิดจากยอดคงเหลือเท่านั้น ไม่รวมค้างเบิก):
 --     ไม่มีการใช้  = ไม่มีการจ่ายใน 90 วัน (แต่ยังมีของ)
@@ -103,6 +104,15 @@ usage AS (
     FROM (SELECT * FROM dispense UNION ALL SELECT * FROM transfer_out) x
     GROUP BY 1, 2
 ),
+data_span AS (   -- ระบบเพิ่งเริ่มบันทึกการจ่าย (16 ต.ค. 2569): ข้อมูลยังไม่ถึง 90 วัน ห้ามหารด้วย 90 ตรง ๆ
+    -- จำนวนวันที่มีข้อมูลจริงของแต่ละคลังย่อย = นับจากวันจ่ายแรก ถึงวันนี้ (รวมทั้งสองวัน) ไม่เกิน days
+    SELECT o.department_id,
+           GREATEST(1, LEAST(p.days, current_date - min(o.request_date) + 1)) AS data_days
+    FROM stock_opitemrece o
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
+    GROUP BY o.department_id, p.days
+),
 drawn_by_request AS (
     SELECT di.stock_subdraw_list_id, sum(di.draw_qty) AS drawn_qty
     FROM stock_draw_item di
@@ -152,9 +162,11 @@ base AS (
            COALESCE(b.has_base, false) AS has_base,
            COALESCE(pd.pending_qty, 0)  AS pending_qty,
            COALESCE(u.used_qty, 0)      AS used_qty,
-           COALESCE(u.used_qty, 0) * 30.0 / p.days AS avg_month
+           COALESCE(ds.data_days, p.days)                          AS data_days,
+           COALESCE(u.used_qty, 0) * 30.0 / COALESCE(ds.data_days, p.days) AS avg_month
     FROM keys k
     CROSS JOIN params p
+    LEFT JOIN data_span ds        ON ds.department_id = k.department_id
     JOIN stock_item si            ON si.item_id = k.item_id
     LEFT JOIN pack pk             ON pk.item_id = si.item_id
     LEFT JOIN stock_item_type t   ON t.item_type = si.item_type
@@ -168,9 +180,9 @@ calc AS (
     SELECT b.*,
            b.avg_month / p.weeks_per_month                          AS avg_week,
            -- Min/Max คูณก่อนหารเสมอ: ถ้าใช้ (ยอดใช้ ÷ 3) × 3 จะเหลือเศษ 998.000…001 แล้ว ceil ปัด "ควรเบิกเพิ่ม" เกินจริง 1 หน่วย
-           b.used_qty * 30.0 * p.min_months / p.days                AS min_stock,
-           b.used_qty * 30.0 * p.max_months / p.days                AS max_stock,
-           GREATEST(b.used_qty * 30.0 * p.max_months / p.days - b.left_qty - b.pending_qty, 0) AS need_qty,
+           b.used_qty * 30.0 * p.min_months / b.data_days           AS min_stock,
+           b.used_qty * 30.0 * p.max_months / b.data_days           AS max_stock,
+           GREATEST(b.used_qty * 30.0 * p.max_months / b.data_days - b.left_qty - b.pending_qty, 0) AS need_qty,
            -- ยอดติดลบ (จ่ายก่อนรับเข้าระบบ) ไม่มีความหมายว่า "ใช้ได้อีกกี่เดือน" → ว่าง (NULL) ไม่แสดงเป็นเลขลบ
            CASE WHEN b.avg_month > 0 AND b.left_qty >= 0 THEN b.left_qty / b.avg_month END AS months_left,
            p.near_min_factor
@@ -212,6 +224,7 @@ SELECT row_number() OVER (
        item_unit                                                 AS "หน่วย",
        item_type_name                                            AS "ชนิด",
        used_qty                                                  AS "ยอดใช้ 90 วัน",
+       data_days                                                 AS "จำนวนวันที่มีข้อมูล",
        left_qty                                                  AS "ยอดคงเหลือปัจจุบัน",
        pending_qty                                               AS "ยอดค้างเบิก",
        round(avg_month, 2)                                       AS "ใช้เฉลี่ย/เดือน",
