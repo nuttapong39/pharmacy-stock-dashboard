@@ -24,8 +24,36 @@ def cmd_check_sql():
     return 0
 
 
+def _probe(settings):
+    """ต่อ DB ครั้งเดียว (ไม่ผ่าน pool ที่ลองซ้ำเรื่อย ๆ) เพื่อบอกสาเหตุให้ชัด — ไม่แสดงรหัสผ่าน"""
+    import psycopg
+    pw = settings.hosxp_password
+    odd = [c for c in ('#', '$', '"', "'", chr(92), ' ') if c in pw]
+    print(f'เป้าหมาย      : {settings.hosxp_username}@{settings.hosxp_host}:{settings.hosxp_port}/{settings.hosxp_database}')
+    print(f'รหัสผ่านใน .env: ยาว {len(pw)} ตัวอักษร'
+          + (f' · มีอักขระพิเศษ {odd!r} (ถ้าเป็น # หรือ $ ให้ครอบรหัสผ่านด้วยเครื่องหมายคำพูดเดี่ยวใน .env)' if odd else ''))
+    if pw != pw.strip():
+        print('คำเตือน: รหัสผ่านมีช่องว่างหน้า/หลัง')
+    try:
+        psycopg.connect(**settings.hosxp_conninfo()).close()
+        return True
+    except psycopg.OperationalError as exc:
+        msg = str(exc).strip().splitlines()[-1]
+        print(f'ต่อ HOSxP ไม่ได้: {msg}')
+        if 'password authentication failed' in msg:
+            print('  → host/พอร์ตถึงแล้ว (pg_hba ผ่าน) แต่ชื่อผู้ใช้หรือรหัสผ่านไม่ตรง — ตรวจว่า role มีอยู่จริงบน .119 '
+                  'และรหัสผ่านตรงกับตอน CREATE ROLE')
+        elif 'no pg_hba.conf entry' in msg:
+            print('  → pg_hba.conf ของ .119 ยังไม่อนุญาต IP ของเซิร์ฟเวอร์นี้ ให้ DBA เพิ่ม')
+        elif 'does not exist' in msg:
+            print('  → ไม่มีฐานข้อมูล/role ชื่อนี้ ตรวจ HOSXP_DATABASE และ HOSXP_USERNAME')
+        return False
+
+
 def cmd_check_hosxp():
     settings = config.load()
+    if not _probe(settings):
+        return 2
     db = Hosxp(settings)
     bad = 0
     try:
