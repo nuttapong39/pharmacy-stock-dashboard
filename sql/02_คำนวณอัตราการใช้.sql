@@ -1,0 +1,197 @@
+-- =====================================================================================
+--  02_คำนวณอัตราการใช้.sql
+--  แทน sheet "คำนวณอัตราการใช้" — วางแผนเบิกจากคลังหลัก แบบ Real-Time
+--  HOSxP PostgreSQL 15 · รันบน Slave .119 (read-only) · SELECT ล้วน · ไม่มีข้อมูลผู้ป่วย
+--
+--  ใช้ CTE ชุดเดียวกับ 01_THOSxPInventoryStockDepartmentI.sql (ถ้าแก้ตรรกะ ต้องแก้ทั้ง 2 ไฟล์ + 03)
+--  นิยามคำทั้งหมดอยู่ใน CONTEXT.md
+--
+--  ✅ แก้จุดผิดของ sheet เดิม: sheet เดิมเอา "ยอดใช้ 90 วัน" หาร 1 เดือน → ค่าเกินจริง 3 เท่า
+--     ที่นี่ ใช้เฉลี่ย/เดือน = ยอดใช้ 90 วัน ÷ 3
+--
+--  สถานะสต็อก (คิดจากยอดคงเหลือเท่านั้น ไม่รวมค้างเบิก):
+--     ไม่มีการใช้  = ไม่มีการจ่ายใน 90 วัน (แต่ยังมีของ)
+--     หมด         = คงเหลือ ≤ 0
+--     ต่ำกว่า Min  = คงเหลือ < Min
+--     ใกล้ Min     = คงเหลือ ≤ Min × 1.2
+--     เกิน Max     = คงเหลือ > Max
+--     เพียงพอ      = นอกเหนือจากข้างบน
+--
+--  ⚠️ ร่างแรก — สมมติฐาน [A1]–[A5] ดูหัวไฟล์ 01 · [A6] ขนาดบรรจุ = stock_item.item_unit_qty (R3-5)
+-- =====================================================================================
+
+WITH params AS (
+    -- params:begin
+    SELECT 1::int         AS department_id,     -- ⚙️ NULL = ทุกคลังย่อย
+           90::int        AS days,              -- ⚙️
+           1.0::numeric   AS min_months,        -- ⚙️
+           3.0::numeric   AS max_months,        -- ⚙️
+           1.2::numeric   AS near_min_factor,   -- ⚙️ "ใกล้ Min" = ไม่เกิน Min × ค่านี้
+           4.345::numeric AS weeks_per_month,   -- ⚙️
+           90::int        AS expire_warn_days   -- ⚙️ เตือนในหมายเหตุ ถ้ามี Lot หมดอายุภายในกี่วัน
+    -- params:end
+),
+
+-- ───────────── ชุด CTE เดียวกับไฟล์ 01 ─────────────
+lots AS (
+    SELECT dr.department_id,
+           COALESCE(dl.item_id_x, di.item_id) AS item_id,
+           dl.stock_draw_qty                  AS recv_qty,
+           dl.stock_draw_left_qty             AS left_qty,
+           dl.stock_draw_unitcost             AS unit_cost,
+           dl.item_expire_date
+    FROM stock_draw_list dl
+    JOIN stock_draw dr           ON dr.stock_draw_id = dl.stock_draw_id
+    LEFT JOIN stock_draw_item di ON di.stock_draw_item_id = dl.stock_draw_item_id
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR dr.department_id = p.department_id)
+      AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
+      AND COALESCE(dl.draw_cancel, 'N') <> 'Y'
+      AND dl.stock_draw_left_qty > 0
+),
+bal AS (
+    SELECT department_id, item_id,
+           sum(recv_qty)              AS recv_qty,
+           sum(left_qty)              AS left_qty,
+           sum(left_qty * unit_cost)  AS left_value,
+           count(*)                   AS lot_count,
+           min(item_expire_date)      AS nearest_expire
+    FROM lots
+    GROUP BY 1, 2
+),
+dispense AS (
+    SELECT o.department_id, o.item_id, sum(o.qty)::numeric AS qty
+    FROM stock_opitemrece o
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
+      AND o.request_date >= current_date - p.days
+    GROUP BY 1, 2
+),
+transfer_out AS (   -- ⏳ รอผล R3-2
+    SELECT NULL::int AS department_id, NULL::int AS item_id, 0::numeric AS qty
+    WHERE false
+),
+usage AS (
+    SELECT department_id, item_id, sum(qty) AS used_qty
+    FROM (SELECT * FROM dispense UNION ALL SELECT * FROM transfer_out) x
+    GROUP BY 1, 2
+),
+drawn_by_request AS (
+    SELECT di.stock_subdraw_list_id, sum(di.draw_qty) AS drawn_qty
+    FROM stock_draw_item di
+    JOIN stock_draw dr ON dr.stock_draw_id = di.stock_draw_id
+    WHERE di.stock_subdraw_list_id IS NOT NULL
+      AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
+    GROUP BY 1
+),
+pending AS (
+    SELECT sd.department_id, sl.item_id,
+           sum(GREATEST(sl.stock_subdraw_qty - COALESCE(db.drawn_qty, 0), 0)) AS pending_qty
+    FROM stock_subdraw sd
+    JOIN stock_subdraw_list sl     ON sl.stock_subdraw_id = sd.stock_subdraw_id
+    LEFT JOIN drawn_by_request db  ON db.stock_subdraw_list_id = sl.stock_subdraw_list_id
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR sd.department_id = p.department_id)
+      AND sd.stock_subdraw_date >= current_date - p.days
+      AND COALESCE(sd.subdraw_cancel, 'N')         <> 'Y'
+      AND COALESCE(sd.stock_subdraw_complete, 'N') <> 'Y'
+    GROUP BY 1, 2
+),
+keys AS (
+    SELECT department_id, item_id FROM bal
+    UNION
+    SELECT department_id, item_id FROM usage WHERE used_qty <> 0
+),
+base AS (
+    SELECT k.department_id,
+           d.department_name,
+           si.item_id,
+           si.item_name,
+           si.item_unit,
+           si.item_package_name,
+           NULLIF(si.item_unit_qty, 0)  AS pack_qty,          -- [A6]
+           t.item_type_name,
+           COALESCE(b.left_qty, 0)      AS left_qty,
+           COALESCE(b.left_value, 0)    AS left_value,
+           b.nearest_expire,
+           COALESCE(pd.pending_qty, 0)  AS pending_qty,
+           COALESCE(u.used_qty, 0)      AS used_qty,
+           COALESCE(u.used_qty, 0) * 30.0 / p.days AS avg_month
+    FROM keys k
+    CROSS JOIN params p
+    JOIN stock_item si            ON si.item_id = k.item_id
+    LEFT JOIN stock_item_type t   ON t.item_type = si.item_type
+    LEFT JOIN stock_department d  ON d.department_id = k.department_id
+    LEFT JOIN bal b               ON b.department_id = k.department_id AND b.item_id = k.item_id
+    LEFT JOIN usage u             ON u.department_id = k.department_id AND u.item_id = k.item_id
+    LEFT JOIN pending pd          ON pd.department_id = k.department_id AND pd.item_id = k.item_id
+),
+-- ───────────── ส่วนคำนวณของ sheet "คำนวณอัตราการใช้" ─────────────
+calc AS (
+    SELECT b.*,
+           b.avg_month / p.weeks_per_month                          AS avg_week,
+           -- Min/Max คูณก่อนหารเสมอ: ถ้าใช้ (ยอดใช้ ÷ 3) × 3 จะเหลือเศษ 998.000…001 แล้ว ceil ปัด "ควรเบิกเพิ่ม" เกินจริง 1 หน่วย
+           b.used_qty * 30.0 * p.min_months / p.days                AS min_stock,
+           b.used_qty * 30.0 * p.max_months / p.days                AS max_stock,
+           GREATEST(b.used_qty * 30.0 * p.max_months / p.days - b.left_qty - b.pending_qty, 0) AS need_qty,
+           CASE WHEN b.avg_month > 0 THEN b.left_qty / b.avg_month END AS months_left,
+           p.near_min_factor, p.expire_warn_days
+    FROM base b
+    CROSS JOIN params p
+),
+status AS (
+    SELECT c.*,
+           CASE
+               WHEN c.used_qty <= 0                                THEN 'ไม่มีการใช้'
+               WHEN c.left_qty <= 0                                THEN 'หมด'
+               WHEN c.left_qty <  c.min_stock                      THEN 'ต่ำกว่า Min'
+               WHEN c.left_qty <= c.min_stock * c.near_min_factor  THEN 'ใกล้ Min'
+               WHEN c.left_qty >  c.max_stock                      THEN 'เกิน Max'
+               ELSE 'เพียงพอ'
+           END AS stock_status,
+           -- ปัดขึ้นเป็นหน่วยบรรจุ เฉพาะ "ควรเบิกเพิ่ม"
+           -- round(…, 6) ก่อน ceil: กันเศษทศนิยมจิ๋วจากการหารที่ไม่ลงตัว (เมื่อปรับ days/max_months) ทำให้ปัดขึ้นเกิน
+           CASE WHEN c.pack_qty > 1
+                THEN ceil(round(c.need_qty, 6) / c.pack_qty) * c.pack_qty
+                ELSE ceil(round(c.need_qty, 6))
+           END AS need_qty_pack
+    FROM calc c
+)
+
+SELECT row_number() OVER (
+           ORDER BY CASE stock_status
+                        WHEN 'หมด'         THEN 1
+                        WHEN 'ต่ำกว่า Min'  THEN 2
+                        WHEN 'ใกล้ Min'     THEN 3
+                        WHEN 'เพียงพอ'      THEN 4
+                        WHEN 'เกิน Max'     THEN 5
+                        ELSE 6                          -- ไม่มีการใช้
+                    END,
+                    months_left NULLS LAST,
+                    item_name)                                   AS "ลำดับ",
+       department_name                                           AS "คลังย่อย",
+       item_name                                                 AS "ชื่อรายการ",
+       item_unit                                                 AS "หน่วย",
+       item_type_name                                            AS "ชนิด",
+       used_qty                                                  AS "ยอดใช้ 90 วัน",
+       left_qty                                                  AS "ยอดคงเหลือปัจจุบัน",
+       pending_qty                                               AS "ยอดค้างเบิก",
+       round(avg_month, 2)                                       AS "ใช้เฉลี่ย/เดือน",
+       round(avg_week, 2)                                        AS "ใช้เฉลี่ย/สัปดาห์",
+       round(min_stock, 2)                                       AS "Min stock",
+       round(max_stock, 2)                                       AS "Max stock",
+       round(need_qty, 2)                                        AS "ควรเบิกเพิ่ม (หน่วย)",
+       need_qty_pack                                             AS "ควรเบิกเพิ่ม (ปัดบรรจุ)",
+       CASE WHEN pack_qty > 1 THEN item_package_name || ' ละ ' || pack_qty || ' ' || item_unit END
+                                                                 AS "หน่วยบรรจุ",
+       round(months_left, 2)                                     AS "ใช้ได้อีก (เดือน)",
+       stock_status                                              AS "สถานะสต็อก",
+       concat_ws(' · ',
+           CASE WHEN pending_qty > 0 AND stock_status IN ('หมด', 'ต่ำกว่า Min', 'ใกล้ Min')
+                THEN 'มีค้างเบิก ' || pending_qty END,
+           CASE WHEN nearest_expire < current_date + expire_warn_days
+                THEN 'มี Lot หมดอายุ ' || to_char(nearest_expire, 'DD/MM/YYYY') END
+       )                                                         AS "หมายเหตุ",
+       round(left_value, 2)                                      AS "มูลค่าคงเหลือ"
+FROM status
+ORDER BY "ลำดับ";

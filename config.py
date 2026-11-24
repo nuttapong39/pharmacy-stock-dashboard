@@ -1,0 +1,110 @@
+"""ค่าตั้งของแอป — โหลดจาก .env (python-dotenv) ไม่เก็บความลับในโค้ด"""
+import os
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent
+SQL_DIR = BASE_DIR / 'sql'
+
+
+def _text(env, key, default=''):
+    return (env.get(key) if env.get(key) is not None else default).strip()
+
+
+def _int(env, key, default):
+    raw = _text(env, key)
+    return int(raw) if raw else default
+
+
+def _opt_int(env, key, default):
+    """เว้นว่างในไฟล์ .env = NULL (ทุกคลังย่อย) ; ไม่มี key = ค่าเริ่มต้น"""
+    if key not in env:
+        return default
+    raw = _text(env, key)
+    return int(raw) if raw else None
+
+
+def _dec(env, key, default):
+    raw = _text(env, key)
+    return Decimal(raw) if raw else Decimal(default)
+
+
+def _bool(env, key, default=False):
+    raw = _text(env, key).lower()
+    return default if not raw else raw in ('1', 'true', 'yes', 'on')
+
+
+@dataclass(frozen=True)
+class Settings:
+    hosxp_host: str
+    hosxp_port: int
+    hosxp_database: str
+    hosxp_username: str
+    hosxp_password: str
+    hosxp_query_timeout_ms: int
+    department_id: 'int | None'
+    days: int
+    min_months: Decimal
+    max_months: Decimal
+    near_min_factor: Decimal
+    weeks_per_month: Decimal
+    expire_warn_days: int
+    secret_key: str
+    cache_seconds: int
+    app_db_path: Path
+    host: str
+    port: int
+    trust_proxy: bool
+
+    def sql_params(self):
+        """ค่าที่ส่งเข้าบล็อก -- params:begin/end ของไฟล์ sql/ (ไฟล์ไหนไม่มี key นั้นก็ไม่ใช้)"""
+        return {
+            'department_id': self.department_id,
+            'days': self.days,
+            'min_months': self.min_months,
+            'max_months': self.max_months,
+            'near_min_factor': self.near_min_factor,
+            'weeks_per_month': self.weeks_per_month,
+            'expire_warn_days': self.expire_warn_days,
+        }
+
+    def hosxp_conninfo(self):
+        return {
+            'host': self.hosxp_host, 'port': self.hosxp_port, 'dbname': self.hosxp_database,
+            'user': self.hosxp_username, 'password': self.hosxp_password,
+            'connect_timeout': 5,
+        }
+
+
+def load(env=None, dotenv_path=None):
+    """env=None → อ่านจาก os.environ (หลังโหลด .env) ; ส่ง dict เข้ามาเพื่อทดสอบ"""
+    if env is None:
+        load_dotenv(dotenv_path or BASE_DIR / '.env')
+        env = os.environ
+    db_path = Path(_text(env, 'APP_DB_PATH', 'data/app.sqlite'))
+    if not db_path.is_absolute():
+        db_path = BASE_DIR / db_path
+    return Settings(
+        hosxp_host=_text(env, 'HOSXP_HOST'),
+        hosxp_port=_int(env, 'HOSXP_PORT', 5432),
+        hosxp_database=_text(env, 'HOSXP_DATABASE'),
+        hosxp_username=_text(env, 'HOSXP_USERNAME'),
+        hosxp_password=_text(env, 'HOSXP_PASSWORD'),
+        hosxp_query_timeout_ms=_int(env, 'HOSXP_QUERY_TIMEOUT_MS', 10000),
+        department_id=_opt_int(env, 'DEPARTMENT_ID', 1),
+        days=_int(env, 'DAYS', 90),
+        min_months=_dec(env, 'MIN_MONTHS', '1'),
+        max_months=_dec(env, 'MAX_MONTHS', '3'),
+        near_min_factor=_dec(env, 'NEAR_MIN_FACTOR', '1.2'),
+        weeks_per_month=_dec(env, 'WEEKS_PER_MONTH', '4.345'),
+        expire_warn_days=_int(env, 'EXPIRE_WARN_DAYS', 90),
+        secret_key=_text(env, 'SECRET_KEY'),
+        cache_seconds=_int(env, 'CACHE_SECONDS', 300),
+        app_db_path=db_path,
+        host=_text(env, 'HOST', '127.0.0.1'),
+        port=_int(env, 'PORT', 8090),
+        trust_proxy=_bool(env, 'TRUST_PROXY'),
+    )

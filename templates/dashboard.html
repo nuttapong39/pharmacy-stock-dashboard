@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+{% block topbar_left %}<span class="topbar-note">ระบบติดตามสต็อกยา · HOSxP</span>{% endblock %}
+{% block content %}
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-mark">{{ icon('pill') }}</div>
+  <div class="hero-text">
+    <h1 id="hero-title">Dashboard คลังยา</h1>
+    <p>ติดตามยอดคงเหลือและอัตราการใช้ยา แบบเรียลไทม์จาก HOSxP</p>
+  </div>
+  <div class="hero-actions">
+    <a class="btn btn-solid" href="{{ url_for('export_plan') }}">{{ icon('download') }}<span>ส่งออก Excel</span></a>
+    <button type="button" class="btn btn-glass" id="refresh-now"
+            hx-get="{{ url_for('partial_live') }}" hx-target="#live" hx-swap="innerHTML">{{ icon('refresh') }}<span>รีเฟรช</span></button>
+  </div>
+  {{ icon('pill', 'hero-bg') }}
+</section>
+
+<nav class="tabs" role="tablist" aria-label="เมนู">
+  <button type="button" class="tab is-active" data-tab="overview" role="tab" aria-selected="true">{{ icon('overview') }}<span>ภาพรวม</span></button>
+  <button type="button" class="tab" data-tab="plan" role="tab" aria-selected="false">{{ icon('plan') }}<span>วางแผนเบิก</span></button>
+  <button type="button" class="tab" data-tab="stock" role="tab" aria-selected="false">{{ icon('stock') }}<span>ยอดคงเหลือ</span></button>
+</nav>
+
+<div class="filters" id="filters" hidden>
+  <label class="search">{{ icon('search') }}<input type="search" id="f-q" placeholder="ค้นหาชื่อรายการ" aria-label="ค้นหาชื่อรายการ"></label>
+  <select id="f-status" aria-label="กรองสถานะ"><option value="">ทุกสถานะ</option></select>
+  <select id="f-type" aria-label="กรองชนิด"><option value="">ทุกชนิด</option></select>
+  <span class="muted" id="f-count"></span>
+</div>
+
+<div id="live" data-tab="overview"
+     hx-get="{{ url_for('partial_live', bg=1) }}" hx-trigger="every 300s" hx-swap="innerHTML">
+  {% include '_live.html' %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='app.js') }}"></script>{% endblock %}

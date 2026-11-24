@@ -1,0 +1,158 @@
+-- =====================================================================================
+--  01_THOSxPInventoryStockDepartmentI.sql
+--  จำลอง sheet "THOSxPInventoryStockDepartmentI" (หน้าจอคลังย่อยของ HOSxP) — คำนวณสด Real-Time
+--  HOSxP PostgreSQL 15 · รันบน Slave .119 (read-only) · SELECT ล้วน · ไม่มีข้อมูลผู้ป่วย
+--
+--  ⚙️ แก้ค่าได้ที่ CTE "params" จุดเดียว
+--     department_id : 1 = ห้องจ่ายยา · NULL = ทุกคลังย่อย
+--     days          : ช่วงย้อนหลังของยอดใช้ (90 วัน = ค่าเดียวกับ Avg ใน HOSxP)
+--     min_months / max_months : Min = ใช้เฉลี่ย 1 เดือน, Max = 3 เดือน (ตรงกับ Extra=1 / MaxCode=3)
+--
+--  ⚠️ ร่างแรก — สมมติฐานที่รอยืนยันด้วย 00_discovery_3.sql:
+--     [A1] ยอดคงเหลือ = stock_draw_list.stock_draw_left_qty ของใบจ่ายเข้าคลังย่อย (R3-1)
+--     [A2] qty ทุกตารางเป็นหน่วยย่อยเดียวกับ stock_item.item_unit (R3-5)
+--     [A3] draw_cancel = 'Y' คือยกเลิก (R3-3)
+--     [A4] "จ่ายออก" ตอนนี้นับเฉพาะ จ่ายผู้ป่วย (stock_opitemrece) — โอนออกรอผล R3-2
+--     [A5] ค้างเบิก = ใบเบิกที่ยังไม่ complete/ไม่ยกเลิก − ที่จ่ายตามใบนั้นแล้ว (R3-4)
+--
+--  ความต่างจาก export เดิมโดยตั้งใจ:
+--     - "เฉลี่ยต่อเดือน" ไม่ปัดเป็นทวีคูณ 30 (export ครึ่งหลังปัด)
+--     - Max/Min มีครบทุกรายการ (export ครึ่งหลังว่าง)
+--     - "ยอดรอจัดซื้อ" → "ยอดค้างเบิก" (คลังย่อยไม่ได้จัดซื้อเอง)
+--     - Lot No./Exp. Date (ว่างใน export) → จำนวน Lot ที่เหลือ / วันหมดอายุใกล้สุด
+--     - มูลค่ารวมทั้งคลัง ดูได้จาก 03_ตรวจเทียบกับ_export.sql
+-- =====================================================================================
+
+WITH params AS (
+    -- params:begin
+    SELECT 1::int       AS department_id,   -- ⚙️ NULL = ทุกคลังย่อย
+           90::int      AS days,            -- ⚙️
+           1.0::numeric AS min_months,      -- ⚙️
+           3.0::numeric AS max_months       -- ⚙️
+    -- params:end
+),
+
+-- ยอดราย Lot ที่ยังเหลือในคลังย่อย [A1][A3]
+lots AS (
+    SELECT dr.department_id,
+           COALESCE(dl.item_id_x, di.item_id) AS item_id,
+           dl.stock_draw_qty                  AS recv_qty,
+           dl.stock_draw_left_qty             AS left_qty,
+           dl.stock_draw_unitcost             AS unit_cost,
+           dl.item_expire_date
+    FROM stock_draw_list dl
+    JOIN stock_draw dr           ON dr.stock_draw_id = dl.stock_draw_id
+    LEFT JOIN stock_draw_item di ON di.stock_draw_item_id = dl.stock_draw_item_id
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR dr.department_id = p.department_id)
+      AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
+      AND COALESCE(dl.draw_cancel, 'N') <> 'Y'
+      AND dl.stock_draw_left_qty > 0
+),
+bal AS (
+    SELECT department_id, item_id,
+           sum(recv_qty)              AS recv_qty,      -- ยอดรับของ Lot ที่ยังเหลือ (แบบเดียวกับ export)
+           sum(left_qty)              AS left_qty,
+           sum(left_qty * unit_cost)  AS left_value,
+           count(*)                   AS lot_count,
+           min(item_expire_date)      AS nearest_expire
+    FROM lots
+    GROUP BY 1, 2
+),
+
+-- จ่ายออก: จ่ายผู้ป่วย [A4]
+dispense AS (
+    SELECT o.department_id, o.item_id, sum(o.qty)::numeric AS qty
+    FROM stock_opitemrece o
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
+      AND o.request_date >= current_date - p.days
+    GROUP BY 1, 2
+),
+-- จ่ายออก: โอนให้หน่วยงานอื่น — ⏳ รอผล R3-2 (ตอนนี้ว่าง)
+transfer_out AS (
+    SELECT NULL::int AS department_id, NULL::int AS item_id, 0::numeric AS qty
+    WHERE false
+),
+usage AS (
+    SELECT department_id, item_id, sum(qty) AS used_qty
+    FROM (SELECT * FROM dispense UNION ALL SELECT * FROM transfer_out) x
+    GROUP BY 1, 2
+),
+
+-- ยอดค้างเบิกจากคลังหลัก [A5]
+drawn_by_request AS (
+    SELECT di.stock_subdraw_list_id, sum(di.draw_qty) AS drawn_qty
+    FROM stock_draw_item di
+    JOIN stock_draw dr ON dr.stock_draw_id = di.stock_draw_id
+    WHERE di.stock_subdraw_list_id IS NOT NULL
+      AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
+    GROUP BY 1
+),
+pending AS (
+    SELECT sd.department_id, sl.item_id,
+           sum(GREATEST(sl.stock_subdraw_qty - COALESCE(db.drawn_qty, 0), 0)) AS pending_qty
+    FROM stock_subdraw sd
+    JOIN stock_subdraw_list sl     ON sl.stock_subdraw_id = sd.stock_subdraw_id
+    LEFT JOIN drawn_by_request db  ON db.stock_subdraw_list_id = sl.stock_subdraw_list_id
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR sd.department_id = p.department_id)
+      AND sd.stock_subdraw_date >= current_date - p.days
+      AND COALESCE(sd.subdraw_cancel, 'N')         <> 'Y'
+      AND COALESCE(sd.stock_subdraw_complete, 'N') <> 'Y'
+    GROUP BY 1, 2
+),
+
+-- รวมเป็น 1 แถวต่อรายการต่อคลังย่อย (ตัดรายการที่คงเหลือ 0 และไม่มีการใช้)
+keys AS (
+    SELECT department_id, item_id FROM bal
+    UNION
+    SELECT department_id, item_id FROM usage WHERE used_qty <> 0
+),
+base AS (
+    SELECT k.department_id,
+           d.department_name,
+           si.item_id,
+           si.item_name,
+           si.item_unit,
+           t.item_type_name,
+           COALESCE(b.recv_qty, 0)    AS recv_qty,
+           COALESCE(b.left_qty, 0)    AS left_qty,
+           COALESCE(b.left_value, 0)  AS left_value,
+           COALESCE(b.lot_count, 0)   AS lot_count,
+           b.nearest_expire,
+           COALESCE(pd.pending_qty, 0) AS pending_qty,
+           COALESCE(u.used_qty, 0)    AS used_qty,
+           COALESCE(u.used_qty, 0) * 30.0 / p.days AS avg_month,   -- 90 วัน → ÷ 3
+           p.days, p.min_months, p.max_months
+    FROM keys k
+    CROSS JOIN params p
+    JOIN stock_item si            ON si.item_id = k.item_id
+    LEFT JOIN stock_item_type t   ON t.item_type = si.item_type
+    LEFT JOIN stock_department d  ON d.department_id = k.department_id
+    LEFT JOIN bal b               ON b.department_id = k.department_id AND b.item_id = k.item_id
+    LEFT JOIN usage u             ON u.department_id = k.department_id AND u.item_id = k.item_id
+    LEFT JOIN pending pd          ON pd.department_id = k.department_id AND pd.item_id = k.item_id
+)
+
+SELECT row_number() OVER (ORDER BY department_name, item_name) AS "ลำดับ",
+       department_name                                    AS "คลังย่อย",
+       item_name                                          AS "ชื่อรายการ",
+       item_unit                                          AS "หน่วย",
+       item_type_name                                     AS "ชนิด",
+       lot_count                                          AS "จำนวน Lot ที่เหลือ",
+       nearest_expire                                     AS "วันหมดอายุใกล้สุด",
+       recv_qty                                           AS "ยอดรับ",
+       left_qty                                           AS "ยอดคงเหลือ",
+       round(left_value, 2)                               AS "มูลค่า",
+       pending_qty                                        AS "ยอดค้างเบิก",
+       min_months                                         AS "Extra (Min เดือน)",
+       max_months                                         AS "MaxCode (Max เดือน)",
+       days                                               AS "Avg (วัน)",
+       CASE WHEN avg_month > 0 THEN round(left_qty / avg_month, 3) END AS "ใช้ได้อีก (เดือน)",
+       round(avg_month * max_months, 2)                   AS "Max",
+       round(avg_month * min_months, 2)                   AS "Min",
+       used_qty                                           AS "อัตราการใช้ (90 วัน)",
+       round(avg_month, 4)                                AS "เฉลี่ยต่อเดือน"
+FROM base
+ORDER BY "ลำดับ";

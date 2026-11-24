@@ -1,0 +1,38 @@
+# systemd — Dashboard คลังยา บน dashboard-srv (AlmaLinux 9)
+# คัดลอกไป /etc/systemd/system/stock-dashboard.service แล้ว: sudo systemctl daemon-reload && sudo systemctl enable --now stock-dashboard
+# process เดียว · ฟังเฉพาะ 127.0.0.1:8090 (nginx ส่งต่อมา) · เขียนได้เฉพาะโฟลเดอร์ data/ (SQLite นับรหัสผิด)
+
+[Unit]
+Description=Pharmacy Stock Dashboard (Chiang Klang Hospital) - read-only HOSxP
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=stockdash
+Group=stockdash
+WorkingDirectory=/var/www/stock-dash
+ExecStart=/var/www/stock-dash/.venv/bin/python serve.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+Environment=TZ=Asia/Bangkok
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/www/stock-dash/data
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

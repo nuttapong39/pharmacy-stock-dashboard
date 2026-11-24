@@ -1,0 +1,152 @@
+{# ส่วนที่รีเฟรชอัตโนมัติ — ใช้ทั้งตอนโหลดหน้าและตอน HTMX swap #}
+{% from '_icons.html' import icon %}
+{% if error %}
+  <div class="banner banner-error" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
+{% else %}
+  {% if stale %}
+  <div class="banner banner-warn" role="status">{{ icon('alert') }}<span>ติดต่อ HOSxP ไม่ได้ในขณะนี้ — กำลังแสดงข้อมูลล่าสุดที่มี (ณ {{ fetched_at|thdatetime }})</span></div>
+  {% endif %}
+  <ul class="meta">
+    <li>{{ icon('stock') }}<span>{{ department_label }}</span></li>
+    <li>{{ icon('clock') }}<span>ข้อมูล ณ <strong>{{ fetched_at|thdatetime }}</strong></span></li>
+    <li>{{ icon('calendar') }}<span>ยอดใช้ย้อนหลัง {{ days }} วัน</span></li>
+    <li>{{ icon('refresh') }}<span>รีเฟรชอัตโนมัติทุก 5 นาที</span></li>
+  </ul>
+
+  {# ── ภาพรวม: เน้นสิ่งที่ต้องทำ ─────────────────────────── #}
+  <section class="panel" data-panel="overview">
+    <h2 class="sec-title">สถานะสต็อก <span class="muted">คลิกเพื่อดูรายการในตาราง</span></h2>
+    <div class="cards">
+      {% for s in status_order %}
+      <button type="button" class="card st-{{ status_class[s] }}" data-filter-status="{{ s }}">
+        <span class="card-ic">{{ icon('st-' ~ status_class[s]) }}</span>
+        <span class="card-t"><span class="card-n">{{ summary.counts[s]|num }}</span><span class="card-l">{{ s }}</span></span>
+      </button>
+      {% endfor %}
+    </div>
+
+    <svg class="statusbar" viewBox="0 0 100 3" preserveAspectRatio="none" role="img"
+         aria-label="สัดส่วนรายการตามสถานะ">
+      {% set ns = namespace(x=0) %}
+      {% for s in status_order %}
+        {% if summary.total_items and summary.counts[s] %}
+          {% set w = summary.counts[s] * 100 / summary.total_items %}
+          <rect class="st-{{ status_class[s] }}" x="{{ '%.3f'|format(ns.x) }}" y="0" width="{{ '%.3f'|format(w) }}" height="3"><title>{{ s }} {{ summary.counts[s] }}</title></rect>
+          {% set ns.x = ns.x + w %}
+        {% endif %}
+      {% endfor %}
+    </svg>
+
+    <h2 class="sec-title todo-title">สิ่งที่ต้องทำ
+      <span class="count-pill">{{ summary.urgent_total|num }} รายการ</span>
+      {% if summary.urgent_total > summary.urgent|length %}<span class="muted">แสดง {{ summary.urgent|length }} อันดับแรก</span>{% endif %}
+    </h2>
+    {% if summary.urgent %}
+    <div class="todos">
+      {% for r in summary.urgent %}
+      {% set cls = status_class[r['สถานะสต็อก']] %}
+      <article class="todo st-{{ cls }}">
+        <header class="todo-head">
+          <span class="todo-ic">{{ icon('st-' ~ cls) }}</span>
+          <div class="todo-name">
+            <h3>{{ r['ชื่อรายการ'] }}</h3>
+            <span class="muted">{{ r['หน่วย'] }}</span>
+            <span class="badge st-{{ cls }}">{{ r['สถานะสต็อก'] }}</span>
+          </div>
+          <div class="todo-need">
+            <span class="need-n">{{ r['ควรเบิกเพิ่ม (ปัดบรรจุ)']|num }}</span>
+            <span class="need-l">ควรเบิกเพิ่ม</span>
+          </div>
+        </header>
+        <dl class="todo-facts">
+          <div><dt>คงเหลือ</dt><dd>{{ r['ยอดคงเหลือปัจจุบัน']|num }}</dd></div>
+          <div><dt>ค้างเบิก</dt><dd>{{ r['ยอดค้างเบิก']|num }}</dd></div>
+          <div><dt>ใช้ได้อีก</dt><dd>{{ r['ใช้ได้อีก (เดือน)']|num(2) }} <small>เดือน</small></dd></div>
+        </dl>
+      </article>
+      {% endfor %}
+    </div>
+    <p class="more"><button type="button" class="btn btn-soft" data-goto-tab="plan">ดูทั้งหมดในตารางวางแผนเบิก</button></p>
+    {% else %}
+    <div class="empty">{{ icon('st-ok') }}<span>ไม่มีรายการเร่งด่วน สต็อกอยู่ในเกณฑ์ปกติ</span></div>
+    {% endif %}
+
+    <h2 class="sec-title">ตัวเลขรวม</h2>
+    <div class="kpis">
+      <div class="kpi">{{ icon('stock') }}<div><span class="kpi-v">{{ summary.total_items|num }}</span><span class="kpi-l">รายการทั้งหมด</span></div></div>
+      <div class="kpi">{{ icon('wallet') }}<div><span class="kpi-v">{{ summary.total_value|num(2) }}</span><span class="kpi-l">มูลค่าคงเหลือรวม (บาท)</span></div></div>
+      <div class="kpi">{{ icon('plan') }}<div><span class="kpi-v">{{ summary.need_items|num }}</span><span class="kpi-l">รายการที่ควรเบิกเพิ่ม</span></div></div>
+      <div class="kpi">{{ icon('clock') }}<div><span class="kpi-v">{{ summary.expiring_items|num }}</span><span class="kpi-l">มี Lot ใกล้หมดอายุ</span></div></div>
+    </div>
+  </section>
+
+  {# ── วางแผนเบิก (SQL 02) ─────────────────────────────── #}
+  <section class="panel" data-panel="plan">
+    <div class="tablewrap tall">
+      <table class="grid" id="plan-table">
+        <thead><tr>
+          <th>ชื่อรายการ</th>{% if multi_dept %}<th>คลังย่อย</th>{% endif %}<th>สถานะ</th>
+          <th class="r">คงเหลือ</th><th class="r">ค้างเบิก</th><th class="r">ใช้เฉลี่ย/เดือน</th>
+          <th class="r">Min</th><th class="r">Max</th><th class="r">ควรเบิกเพิ่ม</th>
+          <th class="r">ใช้ได้อีก (เดือน)</th>
+        </tr></thead>
+        <tbody>
+        {% for r in plan_rows %}
+          {% set cls = status_class[r['สถานะสต็อก']] %}
+          <tr class="st-{{ cls }}" data-name="{{ r['ชื่อรายการ']|lower }}" data-status="{{ r['สถานะสต็อก'] }}" data-type="{{ r['ชนิด'] or '' }}">
+            <td class="c-name" data-label="ชื่อรายการ">
+              <span class="nm">{{ r['ชื่อรายการ'] }}</span>
+              <span class="sub">{{ r['หน่วย'] }}{% if r['ชนิด'] %} · {{ r['ชนิด'] }}{% endif %}{% if r['หมายเหตุ'] %} · {{ r['หมายเหตุ'] }}{% endif %}</span>
+            </td>
+            {% if multi_dept %}<td class="muted" data-label="คลังย่อย">{{ r['คลังย่อย'] }}</td>{% endif %}
+            <td data-label="สถานะ"><span class="badge st-{{ cls }}">{{ icon('st-' ~ cls) }}{{ r['สถานะสต็อก'] }}</span></td>
+            <td class="r" data-label="คงเหลือ">{{ r['ยอดคงเหลือปัจจุบัน']|num }}</td>
+            <td class="r" data-label="ค้างเบิก">{{ r['ยอดค้างเบิก']|num }}</td>
+            <td class="r" data-label="ใช้เฉลี่ย/เดือน">{{ r['ใช้เฉลี่ย/เดือน']|num(2) }}</td>
+            <td class="r" data-label="Min">{{ r['Min stock']|num(1) }}</td>
+            <td class="r" data-label="Max">{{ r['Max stock']|num(1) }}</td>
+            <td class="r need" data-label="ควรเบิกเพิ่ม"><strong>{{ r['ควรเบิกเพิ่ม (ปัดบรรจุ)']|num }}</strong>{% if r['หน่วยบรรจุ'] %}<span class="sub">บรรจุ {{ r['หน่วยบรรจุ'] }}</span>{% endif %}</td>
+            <td class="r" data-label="ใช้ได้อีก (เดือน)">{{ r['ใช้ได้อีก (เดือน)']|num(2) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {# ── ยอดคงเหลือแบบหน้าจอ HOSxP (SQL 01) ──────────────── #}
+  <section class="panel" data-panel="stock">
+    <div class="tablewrap tall">
+      <table class="grid" id="stock-table">
+        <thead><tr>
+          <th>ชื่อรายการ</th>{% if multi_dept %}<th>คลังย่อย</th>{% endif %}
+          <th class="r">Lot ที่เหลือ</th><th>หมดอายุใกล้สุด</th><th class="r">ยอดรับ</th><th class="r">ยอดคงเหลือ</th>
+          <th class="r">มูลค่า</th><th class="r">ค้างเบิก</th><th class="r">ใช้ได้อีก (เดือน)</th>
+          <th class="r">Max</th><th class="r">Min</th><th class="r">ใช้ {{ days }} วัน</th><th class="r">เฉลี่ย/เดือน</th>
+        </tr></thead>
+        <tbody>
+        {% for r in stock_rows %}
+          <tr data-name="{{ r['ชื่อรายการ']|lower }}" data-status="" data-type="{{ r['ชนิด'] or '' }}">
+            <td class="c-name" data-label="ชื่อรายการ">
+              <span class="nm">{{ r['ชื่อรายการ'] }}</span>
+              <span class="sub">{{ r['หน่วย'] }}{% if r['ชนิด'] %} · {{ r['ชนิด'] }}{% endif %}</span>
+            </td>
+            {% if multi_dept %}<td class="muted" data-label="คลังย่อย">{{ r['คลังย่อย'] }}</td>{% endif %}
+            <td class="r" data-label="Lot ที่เหลือ">{{ r['จำนวน Lot ที่เหลือ']|num }}</td>
+            <td data-label="หมดอายุใกล้สุด">{{ r['วันหมดอายุใกล้สุด']|thdate }}</td>
+            <td class="r" data-label="ยอดรับ">{{ r['ยอดรับ']|num }}</td>
+            <td class="r strong" data-label="ยอดคงเหลือ">{{ r['ยอดคงเหลือ']|num }}</td>
+            <td class="r" data-label="มูลค่า">{{ r['มูลค่า']|num(2) }}</td>
+            <td class="r" data-label="ค้างเบิก">{{ r['ยอดค้างเบิก']|num }}</td>
+            <td class="r" data-label="ใช้ได้อีก (เดือน)">{{ r['ใช้ได้อีก (เดือน)']|num(2) }}</td>
+            <td class="r" data-label="Max">{{ r['Max']|num(1) }}</td>
+            <td class="r" data-label="Min">{{ r['Min']|num(1) }}</td>
+            <td class="r" data-label="ใช้ {{ days }} วัน">{{ r['อัตราการใช้ (90 วัน)']|num }}</td>
+            <td class="r" data-label="เฉลี่ย/เดือน">{{ r['เฉลี่ยต่อเดือน']|num(2) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endif %}

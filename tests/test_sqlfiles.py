@@ -1,0 +1,84 @@
+from decimal import Decimal
+
+import pytest
+
+import config
+import sqlfiles
+from sqlfiles import SqlFileError
+
+SAMPLE = """-- header
+WITH params AS (
+    -- params:begin
+    SELECT 1::int       AS department_id,   -- ⚙️ NULL = ทุกคลังย่อย
+           90::int      AS days,            -- ⚙️
+           1.2::numeric AS near_min_factor
+    -- params:end
+)
+SELECT department_id FROM params;
+"""
+
+
+def test_parse_replaces_literals_with_bind_placeholders():
+    q = sqlfiles.parse('x', SAMPLE)
+    assert '%(department_id)s::int AS department_id' in q.text
+    assert '%(days)s::int AS days' in q.text
+    assert '%(near_min_factor)s::numeric AS near_min_factor' in q.text
+    assert '90::int' not in q.text                      # ค่าเดิมถูกแทนที่ ไม่เหลือค้าง
+    assert '-- params:begin' not in q.text and '-- params:end' not in q.text   # บล็อกถูกแทนที่ทั้งก้อน
+    assert 'SELECT department_id FROM params;' in q.text                       # ส่วนที่เหลือของ SQL ไม่ถูกแตะ
+
+
+def test_defaults_come_from_the_file():
+    q = sqlfiles.parse('x', SAMPLE)
+    assert q.defaults == {'department_id': 1, 'days': 90, 'near_min_factor': Decimal('1.2')}
+    assert q.param_names == ('department_id', 'days', 'near_min_factor')
+
+
+def test_bind_prefers_overrides_even_when_none():
+    q = sqlfiles.parse('x', SAMPLE)
+    bound = q.bind({'department_id': None, 'days': 30, 'ignored_key': 1})
+    assert bound == {'department_id': None, 'days': 30, 'near_min_factor': Decimal('1.2')}
+
+
+def test_null_literal_is_supported():
+    q = sqlfiles.parse('x', SAMPLE.replace('1::int       AS department_id', 'NULL::int AS department_id'))
+    assert q.defaults['department_id'] is None
+
+
+def test_percent_sign_is_rejected():
+    with pytest.raises(SqlFileError, match='%'):
+        sqlfiles.parse('x', SAMPLE + "\n-- ตัวอย่าง LIKE '%abc'\n")
+
+
+def test_missing_markers_are_rejected():
+    with pytest.raises(SqlFileError, match='params:begin'):
+        sqlfiles.parse('x', 'SELECT 1;')
+
+
+def test_unsupported_param_shape_is_rejected():
+    bad = SAMPLE.replace('90::int      AS days', "'90'::text AS days")
+    with pytest.raises(SqlFileError, match='รูปแบบพารามิเตอร์'):
+        sqlfiles.parse('x', bad)
+
+
+def test_duplicate_param_is_rejected():
+    bad = SAMPLE.replace('90::int      AS days', '90::int AS department_id')
+    with pytest.raises(SqlFileError, match='ซ้ำ'):
+        sqlfiles.parse('x', bad)
+
+
+# ── ไฟล์จริงในโฟลเดอร์ sql/ ──────────────────────────────────────
+def test_real_sql_files_load_and_every_param_is_settable_from_env():
+    queries = sqlfiles.load_dir(config.SQL_DIR)
+    assert set(queries) >= {'01_THOSxPInventoryStockDepartmentI', '02_คำนวณอัตราการใช้', '03_ตรวจเทียบกับ_export'}
+    settable = set(config.load(env={}).sql_params())
+    for name, q in queries.items():
+        assert q.param_names, name
+        assert set(q.param_names) <= settable, (name, set(q.param_names) - settable)
+        assert '%' not in q.text.replace('%(', '').replace(')s', ''), name
+
+
+def test_real_sql_files_are_select_only():
+    from hosxp import assert_select_only
+    for name, q in sqlfiles.load_dir(config.SQL_DIR).items():
+        assert_select_only(q.text)
