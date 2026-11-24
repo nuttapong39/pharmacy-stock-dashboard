@@ -31,7 +31,7 @@ def _probe(settings):
     odd = [c for c in ('#', '$', '"', "'", chr(92), ' ') if c in pw]
     print(f'เป้าหมาย      : {settings.hosxp_username}@{settings.hosxp_host}:{settings.hosxp_port}/{settings.hosxp_database}')
     print(f'รหัสผ่านใน .env: ยาว {len(pw)} ตัวอักษร'
-          + (f' · มีอักขระพิเศษ {odd!r} (ถ้าเป็น # หรือ $ ให้ครอบรหัสผ่านด้วยเครื่องหมายคำพูดเดี่ยวใน .env)' if odd else ''))
+          + (f' - มีอักขระพิเศษ {odd!r} (ถ้าเป็น # หรือ $ ให้ครอบรหัสผ่านด้วยเครื่องหมายคำพูดเดี่ยวใน .env)' if odd else ''))
     if pw != pw.strip():
         print('คำเตือน: รหัสผ่านมีช่องว่างหน้า/หลัง')
     try:
