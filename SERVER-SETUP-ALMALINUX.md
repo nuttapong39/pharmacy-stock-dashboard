@@ -20,12 +20,23 @@
 ```bash
 sudo useradd --system --home-dir /var/www/stock-dash --shell /sbin/nologin stockdash
 sudo mkdir -p /var/www/stock-dash && sudo chown stockdash:stockdash /var/www/stock-dash
-sudo -u stockdash git clone <URL ของ repo> /var/www/stock-dash
+# โปรเจกต์ยังไม่มี remote (git) → ส่งโค้ดจากเครื่อง dev ด้วย tar + scp (ดูหัวข้อ "ส่งโค้ดขึ้นเซิร์ฟเวอร์" ด้านล่าง)
+# ถ้ามี remote แล้วใช้: sudo -u stockdash git clone <URL จริง> /var/www/stock-dash
 cd /var/www/stock-dash
+sudo tar -xzf /tmp/stock-dash.tar.gz -C /var/www/stock-dash && sudo chown -R stockdash:stockdash /var/www/stock-dash
 sudo -u stockdash python3.11 -m venv .venv
 sudo -u stockdash .venv/bin/pip install -r requirements.txt
 sudo -u stockdash mkdir -p data
 ```
+
+**ส่งโค้ดขึ้นเซิร์ฟเวอร์ (ทำบนเครื่อง dev ก่อนขั้นตอนข้างบน)** — PowerShell ในโฟลเดอร์โปรเจกต์:
+
+```powershell
+git archive --format=tar.gz -o $env:TEMP\stock-dash.tar.gz HEAD
+scp $env:TEMP\stock-dash.tar.gz <ผู้ใช้>@<IP เซิร์ฟเวอร์>:/tmp/
+```
+
+`git archive` ส่งเฉพาะไฟล์ที่ commit แล้ว (ไม่มี `.env`, `.venv`, ข้อมูลทดสอบ) ต้อง commit ให้ล่าสุดก่อนส่ง
 
 ## 2. ไฟล์ .env (ความลับ — สิทธิ์ 600)
 ```bash
