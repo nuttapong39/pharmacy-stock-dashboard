@@ -10,8 +10,9 @@ from decimal import ROUND_CEILING, Decimal, InvalidOperation
 F_DEPT, F_NAME, F_UNIT, F_TYPE = 'คลังย่อย', 'ชื่อรายการ', 'หน่วย', 'ชนิด'
 F_LEFT, F_PENDING, F_USED, F_DAYS = 'ยอดคงเหลือ', 'ยอดค้างเบิก', 'ยอดใช้', 'จำนวนวันที่มีข้อมูล'
 F_PRICE, F_PACK_QTY, F_PACK_NAME, F_HAS_BASE = 'ราคาต่อหน่วย', 'ขนาดบรรจุ', 'ชื่อแพ็ค', 'มียอดตั้งต้น'
+F_UNSTOCKED = 'วัสดุไม่ถือสต็อก'          # วัสดุ (ไม่ใช่ยา) ที่ไม่เคยรับเข้าคลังย่อย — ซ่อนจากแผน แต่เปิดดูรายชื่อได้
 FACT_COLUMNS = (F_DEPT, F_NAME, F_UNIT, F_TYPE, F_LEFT, F_PENDING, F_USED, F_DAYS,
-                F_PRICE, F_PACK_QTY, F_PACK_NAME, F_HAS_BASE)
+                F_PRICE, F_PACK_QTY, F_PACK_NAME, F_HAS_BASE, F_UNSTOCKED)
 
 # ── คอลัมน์ของแถวแผน (ใช้ในเทมเพลตและ export) ──
 C_RANK, C_DEPT, C_NAME, C_UNIT, C_TYPE = 'ลำดับ', 'คลังย่อย', 'ชื่อรายการ', 'หน่วย', 'ชนิด'
@@ -253,6 +254,15 @@ def _assign_abc(rows):
         r[C_ABC] = 'A' if before < ABC_A_LIMIT else 'B' if after <= ABC_B_LIMIT else 'C'
 
 
+def split_unstocked(facts):
+    """แยก "วัสดุที่ไม่ได้ถือสต็อก" ออกจากข้อเท็จจริง → (ที่ใช้วางแผน, ที่ซ่อน)
+    ยอดติดลบของวัสดุที่ห้องจ่ายยาแค่คิดเงิน (เช่น ไม้ค้ำยัน) ไม่ได้แปลว่าต้องเบิก — ยาไม่เคยถูกซ่อน (SQL ตั้ง flag ให้เฉพาะวัสดุ)"""
+    kept, hidden = [], []
+    for f in facts:
+        (hidden if f.get(F_UNSTOCKED) else kept).append(f)
+    return kept, hidden
+
+
 def plan_rows(facts, params):
     """ข้อเท็จจริงรายยา → แถวแผนเรียงตามความเร่งด่วน (สถานะ แล้วพอใช้น้อยก่อน ยอดติดลบมาก่อน) พร้อมกลุ่ม ABC"""
     rows = [_plan_one(f, params) for f in facts]
@@ -270,8 +280,16 @@ def plan_rows(facts, params):
     return rows
 
 
+def plan(facts, params):
+    """ข้อเท็จจริงจาก sql/02 → (แถวแผน, สรุป) — ซ่อนวัสดุที่ไม่ได้ถือสต็อกก่อน แล้วแนบรายชื่อไว้ในสรุป"""
+    kept, hidden = split_unstocked(facts)
+    rows = plan_rows(kept, params)
+    return rows, summarize(rows, hidden)
+
+
 # ── สรุปสำหรับหน้า Dashboard และ export ────────────────────────────
-def summarize(rows):
+def summarize(rows, unstocked=()):
+    """unstocked = ข้อเท็จจริงที่ split_unstocked ซ่อนไว้ — แสดงรายชื่อเท่านั้น ไม่นับในตัวเลขใด ๆ"""
     total_stock_value = sum((r[C_VALUE] for r in rows), _ZERO)
     total_need_value = sum((r[C_NEED_VALUE] for r in rows), _ZERO)
 
@@ -322,4 +340,5 @@ def summarize(rows):
         'negative_rows': [r for r in rows if NOTE_NEGATIVE in (r[C_NOTE] or '')],
         'critical': urgent[:CRITICAL_ROWS],
         'critical_total': len(urgent),
+        'unstocked_rows': sorted(unstocked, key=lambda f: f.get(F_NAME) or ''),
     }

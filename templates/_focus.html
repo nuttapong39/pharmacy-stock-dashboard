@@ -52,12 +52,15 @@
   </section>
 
 
-  {% if summary.unknown_price_rows or summary.negative_rows %}
+  {% set hidden = summary.unstocked_rows %}
+  {% if summary.unknown_price_rows or summary.negative_rows or hidden %}
   <details class="checks">
     <summary>{{ icon('alert') }}ข้อควรตรวจ:
       {% if summary.unknown_price_rows %}ไม่ทราบราคา {{ summary.unknown_price_rows|length }} รายการ{% endif %}
       {% if summary.unknown_price_rows and summary.negative_rows %} · {% endif %}
-      {% if summary.negative_rows %}ยอดติดลบ {{ summary.negative_rows|length }} รายการ{% endif %}</summary>
+      {% if summary.negative_rows %}ยอดติดลบ {{ summary.negative_rows|length }} รายการ{% endif %}
+      {% if hidden and (summary.unknown_price_rows or summary.negative_rows) %} · {% endif %}
+      {% if hidden %}ซ่อนวัสดุที่ไม่ได้ถือสต็อก {{ hidden|length }} รายการ{% endif %}</summary>
     <div class="checks-body">
       {% if summary.unknown_price_rows %}
       <p><strong>ต้องเบิกแต่ไม่ทราบราคา</strong> (ไม่มีใบ manual ที่อนุมัติ) — ไม่ถูกนับในมูลค่าเบิก:
@@ -66,6 +69,18 @@
       {% if summary.negative_rows %}
       <p><strong>ยอดติดลบ</strong> (จ่ายก่อนบันทึกรับเข้าระบบ) — แสดงเป็น "หมด" และเบิกเพิ่มชดเชยส่วนที่ติดลบ:
         {% for r in summary.negative_rows %}{{ r['ชื่อรายการ'] }} ({{ r['ยอดคงเหลือ']|num }}){% if not loop.last %}, {% endif %}{% endfor %}</p>
+      {% endif %}
+      {% if hidden %}
+      <p><strong>ซ่อนจากแผน: วัสดุที่ไม่ได้ถือสต็อก</strong> (ไม่ใช่ยา และไม่เคยรับเข้าคลังย่อย — ห้องจ่ายยาจ่าย/คิดเงินให้ผู้ป่วย แต่ไม่ได้เก็บของไว้)
+        ไม่นับในรายการต้องเบิกและยอดคงเหลือ — ถ้าเริ่มเก็บสต็อกจริง ให้บันทึกรับเข้าใน HOSxP แล้วจะกลับมาแสดงเอง</p>
+      <table class="mini-table">
+        <thead><tr><th>ชื่อรายการ</th><th>หน่วย</th><th class="r">จ่ายใน {{ days }} วัน</th><th class="r">คงเหลือ</th>{% if multi_dept %}<th>คลังย่อย</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for f in hidden %}
+          <tr><td>{{ f['ชื่อรายการ'] }}</td><td>{{ f['หน่วย'] or '' }}</td><td class="r">{{ f['ยอดใช้']|num }}</td><td class="r">{{ f['ยอดคงเหลือ']|num }}</td>{% if multi_dept %}<td>{{ f['คลังย่อย'] }}</td>{% endif %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
       {% endif %}
     </div>
   </details>

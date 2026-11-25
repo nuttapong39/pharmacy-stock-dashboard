@@ -32,7 +32,8 @@ CHECK = '03_ตรวจเทียบกับ_export'
 # ── 02 ข้อเท็จจริงรายยาสำหรับวางแผนเบิก (สูตรวางแผนอยู่ใน planning.py — ทดสอบที่ tests/test_planning.py) ──
 def test_plan_has_expected_items_only(db):
     names = set(by_name(run(db, PLAN)))
-    assert names == {'Acyclovir 400 mg', 'Ceftriaxone 1G', 'Para 500', 'Omeprazole 20mg', 'ORS', 'เซรุ่มงูเห่า', 'ยาจ่ายก่อนรับเข้า'}
+    assert names == {'Acyclovir 400 mg', 'Ceftriaxone 1G', 'Para 500', 'Omeprazole 20mg', 'ORS', 'เซรุ่มงูเห่า', 'ยาจ่ายก่อนรับเข้า',
+                     'ไม้ค้ำยัน No.46'}                                   # วัสดุไม่ถือสต็อก: ส่งมาพร้อม flag ให้แอปซ่อน
     assert 'รายการว่างเปล่า' not in names              # คงเหลือ 0 และไม่มีการใช้ใน 90 วัน → ตัดออก
 
 
@@ -73,6 +74,28 @@ def test_negative_balance_is_kept_without_price(db):
 def test_item_type_names_are_joined(db):
     rows = by_name(run(db, PLAN))
     assert rows['ORS']['ชนิด'] == 'วัสดุการแพทย์ทั่วไป' and rows['Para 500']['ชนิด'] == 'เวชภัณฑ์ยา'
+    assert rows['ไม้ค้ำยัน No.46']['ชนิด'] is None                    # ชนิด 4 ไม่มีชื่อใน stock_item_type (เหมือนข้อมูลจริง)
+
+
+def test_plan_facts_flag_only_materials_never_received(db):
+    """วัสดุที่ไม่ได้ถือสต็อก = ไม่ใช่ยา + ไม่เคยรับเข้า (CONTEXT.md) — ยาที่ไม่เคยรับเข้าต้องไม่ถูกตั้ง flag"""
+    rows = by_name(run(db, PLAN))
+    assert rows['ไม้ค้ำยัน No.46']['วัสดุไม่ถือสต็อก'] is True and rows['ไม้ค้ำยัน No.46']['ยอดคงเหลือ'] == -1
+    assert rows['ยาจ่ายก่อนรับเข้า']['วัสดุไม่ถือสต็อก'] is False         # ยา แม้ไม่เคยรับเข้า
+    assert rows['ORS']['วัสดุไม่ถือสต็อก'] is False                       # วัสดุที่มีใบ manual
+    assert sum(1 for r in rows.values() if r['วัสดุไม่ถือสต็อก']) == 1
+
+
+def test_stock_query_hides_materials_never_received(db):
+    rows = by_name(run(db, STOCK))
+    assert 'ไม้ค้ำยัน No.46' not in rows and 'ORS' in rows and 'ยาจ่ายก่อนรับเข้า' in rows
+
+
+def test_planner_hides_the_crutch_but_keeps_the_unreceived_drug(db):
+    kept, hidden = planning.split_unstocked(run(db, PLAN))
+    need = {r['ชื่อรายการ'] for r in planning.plan_rows(kept, planning.PlanParams()) if r['ควรเบิกเพิ่ม'] > 0}
+    assert [f['ชื่อรายการ'] for f in hidden] == ['ไม้ค้ำยัน No.46']
+    assert 'ยาจ่ายก่อนรับเข้า' in need and 'ไม้ค้ำยัน No.46' not in need
 
 
 def test_balance_ignores_older_unapproved_and_pre_anchor_documents(db):
@@ -82,7 +105,8 @@ def test_balance_ignores_older_unapproved_and_pre_anchor_documents(db):
 
 def test_planner_on_real_facts_gives_the_expected_plan(db):
     """facts จริงจาก PostgreSQL → planning.plan_rows ด้วยค่ามาตรฐาน (รอบ 2 + สำรอง 1 สัปดาห์) ได้แผนตามที่คำนวณมือ"""
-    rows = {r['ชื่อรายการ']: r for r in planning.plan_rows(run(db, PLAN), planning.PlanParams())}
+    kept, _ = planning.split_unstocked(run(db, PLAN))
+    rows = {r['ชื่อรายการ']: r for r in planning.plan_rows(kept, planning.PlanParams())}
     got = {n: (r['สถานะ'], r['ควรเบิกเพิ่ม']) for n, r in rows.items()}
     assert got == {'ยาจ่ายก่อนรับเข้า': ('หมด', 50),            # ใช้ 3.11/สัปดาห์ เป้าหมาย 10 − (−40)
                    'Para 500': ('หมด', 100),                  # เป้าหมาย 59 → ปัดเป็นหน่วยบรรจุ 100
@@ -124,7 +148,7 @@ def test_min_max_months_are_parameters_of_the_stock_screen(db):
 # ── 01 หน้าจอแบบ HOSxP ───────────────────────────────────────────
 def test_stock_screen_matches_plan_numbers(db):
     stock = by_name(run(db, STOCK))
-    assert set(stock) == set(by_name(run(db, PLAN)))
+    assert set(stock) == {n for n, r in by_name(run(db, PLAN)).items() if not r['วัสดุไม่ถือสต็อก']}
     acy = stock['Acyclovir 400 mg']
     assert acy['ยอดคงเหลือ'] == 854 and acy['อัตราการใช้ (90 วัน)'] == 699
     assert acy['มูลค่า'] == Decimal('1366.40')
@@ -138,7 +162,7 @@ def test_stock_screen_matches_plan_numbers(db):
 
 def test_plan_facts_and_stock_screen_agree_for_every_item(db):
     plan, stock = by_name(run(db, PLAN)), by_name(run(db, STOCK))
-    for name in plan:
+    for name in (n for n in plan if not plan[n]['วัสดุไม่ถือสต็อก']):
         assert plan[name]['ยอดคงเหลือ'] == stock[name]['ยอดคงเหลือ'], name
         assert plan[name]['ยอดใช้'] == stock[name]['อัตราการใช้ (90 วัน)'], name
         assert plan[name]['ยอดค้างเบิก'] == stock[name]['ยอดค้างเบิก'], name
@@ -151,9 +175,9 @@ def test_plan_facts_and_stock_screen_agree_for_every_item(db):
 def test_check_query_totals(db):
     rows = {r['ชนิด']: r for r in run(db, CHECK)}
     total = rows['== รวมทั้งคลัง ==']
-    assert total['จำนวนรายการ'] == 7 and total['รายการที่มีของ'] == 5          # Para หมดแล้ว · ยาจ่ายก่อนรับเข้าติดลบ
+    assert total['จำนวนรายการ'] == 8 and total['รายการที่มีของ'] == 5          # Para หมดแล้ว · ยาจ่ายก่อนรับเข้า + ไม้ค้ำยันติดลบ (03 เทียบ export จึงไม่กรองชนิด)
     assert total['มูลค่ารวม'] == Decimal('1366.40') + Decimal('516.00') + Decimal('1000.00') + Decimal('55.00') + Decimal('45000.00')
-    assert total['ยอดใช้รวม 90 วัน'] == 699 + 998 + 250 + 600 + 300 + 40
+    assert total['ยอดใช้รวม 90 วัน'] == 699 + 998 + 250 + 600 + 300 + 40 + 1
     assert rows['วัสดุการแพทย์ทั่วไป']['จำนวนรายการ'] == 1 and rows['เวชภัณฑ์ยา']['จำนวนรายการ'] == 6
 
 
@@ -170,7 +194,7 @@ def test_connection_is_read_only_and_writes_are_refused(db):
         with pytest.raises(Exception, match='read-only'):
             conn.execute('CREATE TEMP TABLE should_fail (x int)')
         conn.rollback()
-    assert h.fetch('SELECT count(*) AS n FROM stock_item')[0]['n'] == 8        # ข้อมูลไม่เปลี่ยน
+    assert h.fetch('SELECT count(*) AS n FROM stock_item')[0]['n'] == 9        # ข้อมูลไม่เปลี่ยน
 
 
 # ── ข้อมูลการจ่ายยังไม่ถึง 90 วัน (ระบบเพิ่งเริ่มบันทึก) ──────────────────────

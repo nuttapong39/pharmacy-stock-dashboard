@@ -273,3 +273,23 @@ def test_summary_need_list_is_in_urgency_order_with_check_lists():
     assert len(s['need_list']) == s['need_items']
     assert [r[pl.C_NAME] for r in s['unknown_price_rows']] == ['ไม่ทราบราคา']
     assert [r[pl.C_NAME] for r in s['negative_rows']] == ['ติดลบ']
+
+
+# ── วัสดุที่ไม่ได้ถือสต็อก (CONTEXT.md) ─────────────────────────────
+def test_split_unstocked_moves_flagged_facts_out_of_the_plan():
+    crutch = {**fact(name='ไม้ค้ำยัน No.46', left=-1, used=1, typ=None, unit='คู่', has_base=False), pl.F_UNSTOCKED: True}
+    drug = {**fact(name='เซรุ่ม', left=-2, used=2, has_base=False), pl.F_UNSTOCKED: False}     # ยาไม่เคยรับเข้า → ยังอยู่
+    kept, hidden = pl.split_unstocked([crutch, drug])
+    assert [f[pl.F_NAME] for f in kept] == ['เซรุ่ม'] and [f[pl.F_NAME] for f in hidden] == ['ไม้ค้ำยัน No.46']
+
+
+def test_split_unstocked_keeps_facts_without_the_flag():
+    kept, hidden = pl.split_unstocked([fact(name='เก่า')])                  # แคชเก่า/แถวทดสอบที่ไม่มีคอลัมน์นี้
+    assert len(kept) == 1 and hidden == []
+
+
+def test_summary_lists_hidden_items_without_counting_them():
+    crutch = {**fact(name='ไม้ค้ำยัน No.46', left=-1, used=1), pl.F_UNSTOCKED: True}
+    s = pl.summarize(sample_rows(), unstocked=[crutch])
+    assert s['total_items'] == 6 and [f[pl.F_NAME] for f in s['unstocked_rows']] == ['ไม้ค้ำยัน No.46']
+    assert pl.summarize([])['unstocked_rows'] == []

@@ -102,25 +102,68 @@ def test_headline_number_and_export_button_come_first(logged, fake):
     assert 'มูลค่าประมาณ' in focus and 'หมดหรือพอใช้ไม่ถึง 1 สัปดาห์' in focus
 
 
+def cards(html):
+    return html.split('id="need-cards"')[1].split('<table')[0]
+
+
 def test_need_tab_lists_only_items_to_restock_most_urgent_first(logged, fake):
     fake.fact_rows = status_facts()
     html = logged.get('/').get_data(as_text=True)
-    need = html.split('id="need-table"')[1].split('</table>')[0]
+    need = cards(html)
     assert need.index('หมดของ') < need.index('วิกฤตมาก') < need.index('ควรเบิกนะ')
     for name in ('เพียงพอจ้า', 'เกินคลังนี้', 'ไม่ได้ใช้เลย'):
         assert name not in need
 
 
-def test_need_tab_shows_ten_rows_then_a_show_all_button(logged, fake):
-    fake.fact_rows = [fact_row(f'ยา{i:02d}', left=0, used=400, days=28) for i in range(13)]
+def test_need_tab_shows_twelve_cards_then_a_show_all_button(logged, fake):
+    fake.fact_rows = [fact_row(f'ยา{i:02d}', left=0, used=400, days=28) for i in range(14)]
     html = logged.get('/').get_data(as_text=True)
-    need = html.split('id="need-table"')[1].split('</table>')[0]
-    assert need.count('class="st-out extra"') == 3 and 'data-show-all="#need-table"' in html
+    assert cards(html).count('<article class="need-card st-out extra"') == 2 and 'data-show-all="#need-cards"' in html
 
 
-def test_need_tab_has_no_show_all_button_for_ten_rows_or_fewer(logged, fake):
-    fake.fact_rows = [fact_row(f'ยา{i:02d}', left=0, used=400, days=28) for i in range(4)]
+def test_need_tab_has_no_show_all_button_for_twelve_cards_or_fewer(logged, fake):
+    fake.fact_rows = [fact_row(f'ยา{i:02d}', left=0, used=400, days=28) for i in range(12)]
     assert 'data-show-all' not in logged.get('/').get_data(as_text=True)
+
+
+def test_need_cards_are_grouped_by_status_with_counts(logged, fake):
+    fake.fact_rows = status_facts() + [fact_row('หมดอีกตัว', left=0, used=400, days=28)]
+    need = cards(logged.get('/').get_data(as_text=True))
+    heads = [h.split('</h3>')[0] for h in need.split('<h3 class="card-group')[1:]]
+    assert len(heads) == 3 and 'หมด' in heads[0] and '>2<' in heads[0] and 'วิกฤต' in heads[1] and 'ควรเบิก' in heads[2]
+    assert need.count('<article class="need-card st-out') == 2 and need.count('<article class="need-card st-near') == 1
+
+
+def test_need_card_puts_the_amount_first_with_facts_and_a_faint_drug_icon(logged, fake):
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=100, used=400, days=28, pending=20)]            # เป้าหมาย 300 → เบิก 180
+    card = cards(logged.get('/').get_data(as_text=True)).split('<article')[1].split('</article>')[0]
+    assert card.index('ยาตัวอย่าง') < card.index('card-need') and '>180<' in card
+    for label in ('คงเหลือ', 'ค้างเบิก', 'พอใช้ (สัปดาห์)'):
+        assert label in card
+    assert 'card-bg' in card and '#i-pill' in card
+
+
+def test_need_table_is_kept_for_printing_only(logged, fake):
+    fake.fact_rows = status_facts()
+    html = logged.get('/').get_data(as_text=True)
+    assert 'class="tablewrap print-only"' in html and 'id="need-table"' in html
+
+
+def test_hidden_materials_are_listed_in_checks_not_in_the_plan(logged, fake):
+    fake.fact_rows = status_facts() + [fact_row('ไม้ค้ำยัน No.46', left=-1, used=1, days=28, price=None, unit='คู่',
+                                                **{'วัสดุไม่ถือสต็อก': True})]
+    html = logged.get('/').get_data(as_text=True)
+    checks = html.split('class="checks"')[1].split('</details>')[0]
+    assert 'ซ่อนวัสดุที่ไม่ได้ถือสต็อก 1 รายการ' in checks and 'ไม้ค้ำยัน No.46' in checks
+    assert 'ไม้ค้ำยัน' not in cards(html) and 'ไม้ค้ำยัน' not in html.split('id="plan-table"')[1].split('</table>')[0]
+    assert re.search(r'focus-n">3</span>', html)                      # ไม่ถูกนับเป็นรายการต้องเบิก
+
+
+def test_export_summary_lists_hidden_materials(logged, fake):
+    fake.fact_rows = status_facts() + [fact_row('ไม้ค้ำยัน No.46', left=-1, used=1, days=28, **{'วัสดุไม่ถือสต็อก': True})]
+    book = _book(logged)
+    assert 'วัสดุที่ไม่ได้ถือสต็อก (ซ่อนจากแผน)' in _all_text(book['สรุป']) and 'ไม้ค้ำยัน No.46' in _all_text(book['สรุป'])
+    assert 'ไม้ค้ำยัน No.46' not in _all_text(book['ข้อมูลทั้งหมด'])
 
 
 def test_need_tab_has_a_calm_message_when_nothing_to_restock(logged, fake):
@@ -410,7 +453,7 @@ def test_app_only_ever_sends_select_to_hosxp(logged, fake):
 # ── ส่วนเสริมของ UI ──────────────────────────────────────────────
 def test_need_tab_shows_how_each_number_is_calculated(logged, fake):
     fake.fact_rows = [fact_row('ยาตัวอย่าง', left=100, used=400, days=28, pending=20)]            # เป้าหมาย 300
-    need = logged.get('/').get_data(as_text=True).split('id="need-table"')[1].split('</table>')[0]
+    need = cards(logged.get('/').get_data(as_text=True))
     assert 'เป้าหมาย 300 − คงเหลือ 100 − ค้างเบิก 20' in need and '>180<' in need
 
 

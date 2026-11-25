@@ -4,6 +4,7 @@
 --  HOSxP PostgreSQL 15 · รันบน Slave .119 (read-only) · SELECT ล้วน · ไม่มีข้อมูลผู้ป่วย
 --
 --  ไฟล์นี้ส่งเฉพาะ "ข้อเท็จจริง" ต่อรายการต่อคลังย่อย: ยอดคงเหลือ ยอดค้างเบิก ยอดใช้ จำนวนวันที่มีข้อมูล ราคา ขนาดบรรจุ
+--  และ flag "วัสดุไม่ถือสต็อก" (ไม่ใช่ยา + ไม่เคยรับเข้า) — แอปซ่อนจากแผนแต่แสดงรายชื่อใน "ข้อควรตรวจ" (01 ตัดรายการเหล่านี้ทิ้งเลย)
 --  การคำนวณแผน (ใช้เฉลี่ย/สัปดาห์ เป้าหมายคงคลัง ควรเบิกเพิ่ม สถานะ มูลค่า ABC) ทำใน planning.py
 --  เพราะผู้ใช้ปรับรอบการเบิก/สัปดาห์สำรอง/เกณฑ์เกินคลังบนหน้าจอแล้วต้องเห็นผลทันทีโดยไม่ถาม HOSxP ซ้ำ (ADR 0003)
 --
@@ -17,7 +18,8 @@
 WITH params AS (
     -- params:begin
     SELECT 1::int         AS department_id,     -- ⚙️ NULL = ทุกคลังย่อย
-           90::int        AS days               -- ⚙️
+           90::int        AS days,              -- ⚙️
+           1::int         AS drug_type          -- ⚙️ รหัสชนิดรายการที่เป็น "ยา" (stock_item.item_type)
     -- params:end
 ),
 
@@ -132,6 +134,16 @@ pack AS (   -- ขนาดบรรจุ (หน่วยย่อยต่อ
     WHERE sl.stock_package_qty > 0 AND sl.stock_subdraw_qty > 0
     ORDER BY sl.item_id, sd.stock_subdraw_date DESC, sl.stock_subdraw_list_id DESC
 ),
+received AS (   -- เคยรับเข้าคลังย่อย = มีใบ manual ที่อนุมัติ หรือเคยเบิกเข้า (ไม่จำกัดวันที่)
+    SELECT department_id, item_id FROM anchor
+    UNION
+    SELECT dr.department_id, di.item_id
+    FROM stock_draw_item di
+    JOIN stock_draw dr ON dr.stock_draw_id = di.stock_draw_id
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR dr.department_id = p.department_id)
+      AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
+),
 keys AS (
     SELECT department_id, item_id FROM bal WHERE left_qty <> 0
     UNION
@@ -151,7 +163,8 @@ base AS (
            a.unit_price                 AS unit_price,        -- ราคาต่อหน่วยจากใบ manual ล่าสุดที่อนุมัติ (ไม่มี = ไม่ทราบราคา)
            COALESCE(pd.pending_qty, 0)  AS pending_qty,
            COALESCE(u.used_qty, 0)      AS used_qty,
-           COALESCE(ds.data_days, p.days) AS data_days
+           COALESCE(ds.data_days, p.days) AS data_days,
+           (si.item_type IS DISTINCT FROM p.drug_type AND rc.item_id IS NULL) AS unstocked
     FROM keys k
     CROSS JOIN params p
     LEFT JOIN data_span ds        ON ds.department_id = k.department_id
@@ -163,6 +176,7 @@ base AS (
     LEFT JOIN anchor a            ON a.department_id = k.department_id AND a.item_id = k.item_id
     LEFT JOIN usage u             ON u.department_id = k.department_id AND u.item_id = k.item_id
     LEFT JOIN pending pd          ON pd.department_id = k.department_id AND pd.item_id = k.item_id
+    LEFT JOIN received rc         ON rc.department_id = k.department_id AND rc.item_id = k.item_id
 )
 
 SELECT department_name                AS "คลังย่อย",
@@ -176,6 +190,7 @@ SELECT department_name                AS "คลังย่อย",
        unit_price                     AS "ราคาต่อหน่วย",
        pack_qty                       AS "ขนาดบรรจุ",
        item_package_name              AS "ชื่อแพ็ค",
-       has_base                       AS "มียอดตั้งต้น"
+       has_base                       AS "มียอดตั้งต้น",
+       unstocked                      AS "วัสดุไม่ถือสต็อก"   -- ไม่ใช่ยา + ไม่เคยรับเข้า → แอปซ่อนจากแผน (แสดงในข้อควรตรวจ)
 FROM base
 ORDER BY department_name, item_name;

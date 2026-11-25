@@ -197,9 +197,24 @@ def _summary_sheet(ws, summary, params, standard, label, fetched_at, data_days):
         ws.cell(row=r, column=5, value=_number(row[pl.C_NEED_VALUE])).number_format = FMT_2
         r += 1
 
+    hidden = summary.get('unstocked_rows') or []
+    if hidden:
+        r = _section(ws, r + 1, f'วัสดุที่ไม่ได้ถือสต็อก (ซ่อนจากแผน) {len(hidden)} รายการ')
+        ws.cell(row=r, column=1, value='ไม่ใช่ยา และไม่เคยรับเข้าคลังย่อย — ไม่นับในตัวเลขและชีตอื่นของไฟล์นี้')
+        r += 1
+        _head(ws, r, ['ชื่อรายการ', 'หน่วย', 'ยอดใช้', 'ยอดคงเหลือ', 'คลังย่อย'])
+        r += 1
+        for f in hidden:
+            _text(ws.cell(row=r, column=1), f.get(pl.F_NAME))
+            _text(ws.cell(row=r, column=2), f.get(pl.F_UNIT) or '')
+            ws.cell(row=r, column=3, value=_number(f.get(pl.F_USED))).number_format = FMT_INT
+            ws.cell(row=r, column=4, value=_number(f.get(pl.F_LEFT))).number_format = FMT_INT
+            _text(ws.cell(row=r, column=5), f.get(pl.F_DEPT) or '')
+            r += 1
+
 
 def plan_workbook(rows, summary, params, standard, department_label, fetched_at, data_days):
-    """rows = planning.plan_rows(...), summary = planning.summarize(rows) → bytes ของไฟล์ .xlsx"""
+    """rows, summary = planning.plan(facts, params) → bytes ของไฟล์ .xlsx"""
     columns = CORE_COLUMNS + (MINMAX_COLUMNS if params.show_minmax else ())
     params_line = _params_line(params, standard, data_days)
     stamp = f'ข้อมูล ณ {thai_datetime(fetched_at)}'

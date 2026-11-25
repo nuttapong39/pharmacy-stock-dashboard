@@ -7,6 +7,7 @@
 --     department_id : 1 = ห้องจ่ายยา · NULL = ทุกคลังย่อย
 --     days          : ช่วงย้อนหลังของยอดใช้ (90 วัน = ค่าเดียวกับ Avg ใน HOSxP)
 --     min_months / max_months : Min = ใช้เฉลี่ย 1 เดือน, Max = 3 เดือน (ตรงกับ Extra=1 / MaxCode=3)
+--     drug_type     : รหัสชนิด "ยา" — วัสดุ (ชนิดอื่น) ที่ไม่เคยรับเข้าคลังย่อยถูกตัดออก (วัสดุที่ไม่ได้ถือสต็อก ใน CONTEXT.md)
 --
 --  ⚠️ ร่างแรก — สมมติฐานที่รอยืนยันด้วย 00_discovery_3.sql:
 --     [A1] ✅ แก้แล้ว: ยอดคงเหลือ = ใบ manual ล่าสุด + เบิกเข้า − จ่ายผู้ป่วย (รอบ 8–10) — รอเทียบเลขหน้าจอ HOSxP
@@ -20,7 +21,7 @@
 --     - Max/Min มีครบทุกรายการ (export ครึ่งหลังว่าง)
 --     - "ยอดรอจัดซื้อ" → "ยอดค้างเบิก" (คลังย่อยไม่ได้จัดซื้อเอง)
 --     - ไม่มีข้อมูลรายล็อต/วันหมดอายุในฐานข้อมูลนี้ จึงไม่แสดงสองคอลัมน์นั้น
---     - มูลค่ารวมทั้งคลัง ดูได้จาก 03_ตรวจเทียบกับ_export.sql
+--     - มูลค่ารวมทั้งคลัง ดูได้จาก 03_ตรวจเทียบกับ_export.sql (03 ไม่ตัดวัสดุที่ไม่ได้ถือสต็อก เพราะเทียบกับ export ที่มีทุกรายการ)
 -- =====================================================================================
 
 WITH params AS (
@@ -28,7 +29,8 @@ WITH params AS (
     SELECT 1::int       AS department_id,   -- ⚙️ NULL = ทุกคลังย่อย
            90::int      AS days,            -- ⚙️
            1.0::numeric AS min_months,      -- ⚙️
-           3.0::numeric AS max_months       -- ⚙️
+           3.0::numeric AS max_months,      -- ⚙️
+           1::int       AS drug_type        -- ⚙️ รหัสชนิดรายการที่เป็น "ยา" (stock_item.item_type)
     -- params:end
 ),
 
@@ -140,6 +142,16 @@ pending AS (
     GROUP BY 1, 2
 ),
 
+received AS (   -- เคยรับเข้าคลังย่อย = มีใบ manual ที่อนุมัติ หรือเคยเบิกเข้า (ไม่จำกัดวันที่)
+    SELECT department_id, item_id FROM anchor
+    UNION
+    SELECT dr.department_id, di.item_id
+    FROM stock_draw_item di
+    JOIN stock_draw dr ON dr.stock_draw_id = di.stock_draw_id
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR dr.department_id = p.department_id)
+      AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
+),
 -- รวมเป็น 1 แถวต่อรายการต่อคลังย่อย (ตัดรายการที่คงเหลือ 0 และไม่มีการใช้)
 keys AS (
     SELECT department_id, item_id FROM bal WHERE left_qty <> 0
@@ -169,6 +181,8 @@ base AS (
     LEFT JOIN bal b               ON b.department_id = k.department_id AND b.item_id = k.item_id
     LEFT JOIN usage u             ON u.department_id = k.department_id AND u.item_id = k.item_id
     LEFT JOIN pending pd          ON pd.department_id = k.department_id AND pd.item_id = k.item_id
+    LEFT JOIN received rc         ON rc.department_id = k.department_id AND rc.item_id = k.item_id
+    WHERE NOT (si.item_type IS DISTINCT FROM p.drug_type AND rc.item_id IS NULL)   -- ซ่อนวัสดุที่ไม่ได้ถือสต็อก (เช่น ไม้ค้ำยัน) — รายชื่อดูได้จาก sql/02
 )
 
 SELECT row_number() OVER (ORDER BY department_name, item_name) AS "ลำดับ",

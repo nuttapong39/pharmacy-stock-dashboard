@@ -46,6 +46,7 @@ class Settings:
     hosxp_password: str
     hosxp_query_timeout_ms: int
     department_id: 'int | None'
+    drug_type: int                     # รหัสชนิดรายการที่เป็น "ยา" — วัสดุที่ไม่เคยรับเข้าคลังย่อยจะถูกซ่อน
     days: int
     min_months: Decimal
     max_months: Decimal
@@ -65,6 +66,7 @@ class Settings:
         """ค่าที่ส่งเข้าบล็อก -- params:begin/end ของไฟล์ sql/ (ไฟล์ไหนไม่มี key นั้นก็ไม่ใช้)"""
         return {
             'department_id': self.department_id,
+            'drug_type': self.drug_type,
             'days': self.days,
             'min_months': self.min_months,
             'max_months': self.max_months,
@@ -97,6 +99,7 @@ def load(env=None, dotenv_path=None):
         hosxp_password=_text(env, 'HOSXP_PASSWORD'),
         hosxp_query_timeout_ms=_int(env, 'HOSXP_QUERY_TIMEOUT_MS', 10000),
         department_id=_opt_int(env, 'DEPARTMENT_ID', 1),
+        drug_type=_int(env, 'DRUG_ITEM_TYPE', 1),
         days=_int(env, 'DAYS', 90),
         min_months=_dec(env, 'MIN_MONTHS', '1'),
         max_months=_dec(env, 'MAX_MONTHS', '3'),

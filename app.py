@@ -91,8 +91,7 @@ def create_app(settings=None, hosxp=None, queries=None):
             facts, stock = data.facts(), data.stock()
         except HosxpError:
             return {**base, 'error': ERROR_TEXT, 'summary': None}
-        rows = planning.plan_rows(facts.rows, params)
-        summary = planning.summarize(rows)
+        rows, summary = planning.plan(facts.rows, params)
         by_status = summary['by_status']
         return {
             **base,
@@ -137,8 +136,7 @@ def create_app(settings=None, hosxp=None, queries=None):
             facts = data.facts()
         except HosxpError:
             abort(503)
-        rows = planning.plan_rows(facts.rows, params)
-        summary = planning.summarize(rows)
+        rows, summary = planning.plan(facts.rows, params)
         label = (facts.rows[0].get(planning.F_DEPT) if facts.rows and facts.rows[0].get(planning.F_DEPT)
                  else DEFAULT_DEPARTMENT_LABEL)
         body = export.plan_workbook(rows, summary, params, standard, label, facts.fetched_at,

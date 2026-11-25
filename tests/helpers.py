@@ -32,7 +32,7 @@ def fact_row(name='Acyclovir 400 mg', left=854, used=699, days=90, pending=0, pr
         'คลังย่อย': 'ห้องจ่ายยา', 'ชื่อรายการ': name, 'หน่วย': 'tablet', 'ชนิด': 'เวชภัณฑ์ยา',
         'ยอดคงเหลือ': Decimal(left), 'ยอดค้างเบิก': Decimal(pending), 'ยอดใช้': Decimal(used), 'จำนวนวันที่มีข้อมูล': days,
         'ราคาต่อหน่วย': None if price is None else Decimal(str(price)), 'ขนาดบรรจุ': None if pack is None else Decimal(pack),
-        'ชื่อแพ็ค': None, 'มียอดตั้งต้น': True,
+        'ชื่อแพ็ค': None, 'มียอดตั้งต้น': True, 'วัสดุไม่ถือสต็อก': False,
     }
     row.update(kw)
     return row

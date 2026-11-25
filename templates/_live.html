@@ -27,7 +27,51 @@
       <span class="muted">เรียงจากเร่งด่วนที่สุด</span>
       {% if summary.need_list %}<button type="button" class="btn btn-soft btn-sm print-btn" data-print>พิมพ์รายการ</button>{% endif %}</h2>
     {% if summary.need_list %}
-    <div class="tablewrap">
+    {# การ์ดต่อรายการ แบ่งกลุ่มตามสถานะ (เร่งด่วนก่อน) — แสดง 12 ใบแรก ที่เหลือกด "แสดงทั้งหมด" #}
+    {% set shown = 12 %}{# 12 หารด้วย 3 และ 4 ลงตัว — แถวเต็มพอดีทั้งจอ 3 และ 4 คอลัมน์ #}
+    {% set ns = namespace(i=0) %}
+    <div class="need-cards" id="need-cards">
+    {% for s in status_order %}
+      {% set members = summary.need_list|selectattr('สถานะ', 'equalto', s)|list %}
+      {% if members %}
+      {% set cls = status_class[s] %}
+      <h3 class="card-group st-{{ cls }}{% if ns.i >= shown %} extra{% endif %}">{{ icon('st-' ~ cls) }}<span>{{ s }}</span>
+        <span class="group-n">{{ members|length }}</span><small class="muted">{{ status_help[s] }}</small></h3>
+      <div class="card-grid">
+      {% for r in members %}
+        {% set ns.i = ns.i + 1 %}
+        <article class="need-card st-{{ cls }}{% if ns.i > shown %} extra{% endif %}">
+          <span class="card-bg">{{ icon('pill') }}</span>
+          <header class="card-head">
+            <h4 class="card-name">{{ r['ชื่อรายการ'] }}</h4>
+            <span class="badge st-{{ cls }}" title="{{ status_help[s] }}">{{ icon('st-' ~ cls) }}{{ s }}</span>
+          </header>
+          {% if multi_dept %}<p class="card-dept muted">{{ r['คลังย่อย'] }}</p>{% endif %}
+          <p class="card-need"><span class="card-label">ควรเบิกเพิ่ม</span>
+            <strong>{{ r['ควรเบิกเพิ่ม']|num }}</strong><span class="card-unit">{{ r['หน่วย'] }}</span></p>
+          {% if r['หน่วยบรรจุ'] %}<p class="card-pack">ปัดตามบรรจุ {{ r['หน่วยบรรจุ'] }}</p>{% endif %}
+          <dl class="card-facts">
+            <div><dt>คงเหลือ</dt><dd>{{ r['ยอดคงเหลือ']|num }}</dd></div>
+            <div><dt>ค้างเบิก</dt><dd>{{ r['ยอดค้างเบิก']|num }}</dd></div>
+            <div><dt>พอใช้ (สัปดาห์)</dt><dd>{{ r['พอใช้ (สัปดาห์)']|num(1) }}</dd></div>
+          </dl>
+          <p class="card-foot">
+            <span class="how">เป้าหมาย {{ r['เป้าหมายคงคลัง']|num }} − คงเหลือ {{ r['ยอดคงเหลือ']|num }} − ค้างเบิก {{ r['ยอดค้างเบิก']|num }}</span>
+            <span class="card-value">มูลค่า {{ r['มูลค่าเบิก']|num if r['ราคา/หน่วย'] is not none else '–' }} บาท</span>
+            {% if r['หมายเหตุ'] %}<span class="card-note">{{ r['หมายเหตุ'] }}</span>{% endif %}
+          </p>
+        </article>
+      {% endfor %}
+      </div>
+      {% endif %}
+    {% endfor %}
+    </div>
+    {% if summary.need_list|length > shown %}
+    <p class="more"><button type="button" class="btn btn-soft" data-show-all="#need-cards"
+         data-label-open="แสดงทั้งหมด {{ summary.need_list|length }} รายการ" data-label-close="แสดงเฉพาะ {{ shown }} รายการแรก">แสดงทั้งหมด {{ summary.need_list|length }} รายการ</button></p>
+    {% endif %}
+    {# ตารางเดิม: ใช้ตอนพิมพ์เท่านั้น (กระชับกว่าการ์ด) #}
+    <div class="tablewrap print-only">
       <table class="grid need-table" id="need-table">
         <thead><tr>
           <th>ชื่อรายการ</th>{% if multi_dept %}<th>คลังย่อย</th>{% endif %}<th>สถานะ</th>
@@ -37,7 +81,7 @@
         <tbody>
         {% for r in summary.need_list %}
           {% set cls = status_class[r['สถานะ']] %}
-          <tr class="st-{{ cls }}{% if loop.index > 10 %} extra{% endif %}">
+          <tr class="st-{{ cls }}">
             <td class="c-name" data-label="ชื่อรายการ">
               <span class="nm">{{ r['ชื่อรายการ'] }}</span>
               <span class="sub">{{ r['หน่วย'] }}{% if r['หมายเหตุ'] %} · {{ r['หมายเหตุ'] }}{% endif %}</span>
@@ -56,10 +100,6 @@
         </tbody>
       </table>
     </div>
-    {% if summary.need_list|length > 10 %}
-    <p class="more"><button type="button" class="btn btn-soft" data-show-all="#need-table"
-         data-label-open="แสดงทั้งหมด {{ summary.need_list|length }} รายการ" data-label-close="แสดงเฉพาะ 10 อันดับแรก">แสดงทั้งหมด {{ summary.need_list|length }} รายการ</button></p>
-    {% endif %}
     {% else %}
     <div class="empty">{{ icon('st-ok') }}<span>ไม่มีรายการที่ต้องเบิกรอบนี้ — ทุกรายการมีของพอถึงรอบเบิกถัดไป</span></div>
     {% endif %}
