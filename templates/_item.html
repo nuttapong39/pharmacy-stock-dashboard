@@ -1,0 +1,58 @@
+{# รายละเอียดรายการ (เนื้อหาใน <dialog id="item-modal">) — ดูอย่างเดียว · ตัวเลขคำนวณด้วยค่าเดียวกับบนจอ (ค่าทดลองถ้ามี)
+   ส่วนที่ต้องถาม HOSxP เพิ่ม (ยอดใช้รายสัปดาห์/ใบเบิกค้าง/รับเข้า) โหลดตามมาจาก _item_history.html #}
+{% from '_icons.html' import icon %}
+{% set cls = status_class[r['สถานะ']] %}
+<header class="modal-head st-{{ cls }}">
+  <div class="modal-title">
+    <h2 id="item-modal-title">{{ r['ชื่อรายการ'] }}</h2>
+    {% if r['ชื่อสามัญ'] %}<p class="modal-generic">{{ r['ชื่อสามัญ'] }}</p>{% endif %}
+    {% if multi_dept %}<p class="modal-generic">{{ r['คลังย่อย'] }}</p>{% endif %}
+  </div>
+  <span class="badge st-{{ cls }}" title="{{ status_help[r['สถานะ']] }}">{{ icon('st-' ~ cls) }}{{ r['สถานะ'] }}</span>
+  <button type="button" class="modal-close" data-close-modal aria-label="ปิด">✕</button>
+</header>
+
+<div class="modal-body">
+  {# A + C: ควรเบิกเท่าไร และเบิกแล้วจะพอใช้กี่สัปดาห์ #}
+  <section class="m-hero">
+    <div class="m-need">
+      <span class="m-label">ควรเบิกเพิ่ม</span>
+      <p class="m-need-n"><strong>{{ e.need|num }}</strong> <span>{{ r['หน่วย'] }}</span></p>
+      {% if e.packs %}<p class="m-pack">= {{ e.packs|num1 }} {{ e.pack_name }} × {{ e.pack_qty|num }}</p>{% endif %}
+    </div>
+    <div class="m-cover">
+      <div><span class="m-label">พอใช้ตอนนี้</span><b>{{ e.weeks_now|num(1) }} สัปดาห์</b></div>
+      <span class="m-arrow" aria-hidden="true">→</span>
+      <div><span class="m-label">พอใช้หลังเบิก</span><b>{{ e.weeks_after|num(1) }} สัปดาห์</b></div>
+    </div>
+    <p class="m-cover-note muted">{% if e.weeks_now is none %}พอใช้ตอนนี้ว่าง = {% if e.left < 0 %}ยอดติดลบ{% else %}ไม่มีการใช้{% endif %} · {% endif %}หลังเบิก = (คงเหลือ + ค้างเบิก + ควรเบิกเพิ่ม) ÷ ใช้/สัปดาห์ เมื่อของทุกใบมาถึงครบ
+      {% if is_trial %} · <strong>คำนวณด้วยค่าทดลอง</strong>{% endif %}</p>
+  </section>
+
+  {# B: ที่มาของตัวเลขทีละขั้น #}
+  <section class="m-sec">
+    <h3>ที่มาของตัวเลข</h3>
+    <ol class="m-steps">
+      <li>ยอดใช้ {{ e.used|num }} ใน {{ e.days|num }} วัน → <b>{{ e.per_week|num1 }} ต่อสัปดาห์</b></li>
+      <li>เป้าหมายคงคลัง {{ e.target|num }} = {{ e.per_week|num1 }} × {{ params.horizon_weeks|plain }} สัปดาห์
+        <span class="muted">(รอบ {{ e.cycle|plain }} + สำรอง {{ e.reserve|plain }} สัปดาห์)</span></li>
+      <li>หักคงเหลือ {{ e.left|num }} และค้างเบิก {{ e.pending|num }} → ก่อนปัด {{ e.need_units|num }}</li>
+      <li>{% if e.pack_qty %}ปัดขึ้นตามบรรจุ {{ e.pack_name }} ละ {{ e.pack_qty|num }} → {% endif %}ควรเบิกเพิ่ม <b>{{ e.need|num }}</b></li>
+    </ol>
+  </section>
+
+  {# D/E/F: โหลดตามหลัง #}
+  <div class="m-loading muted" hx-get="{{ history_url }}" hx-trigger="load" hx-swap="outerHTML">กำลังดึงประวัติจาก HOSxP…</div>
+
+  {# G: มูลค่า #}
+  <section class="m-sec">
+    <h3>มูลค่า</h3>
+    <dl class="m-facts">
+      <div><dt>ราคา/หน่วย</dt><dd>{{ r['ราคา/หน่วย']|num(2) if r['ราคา/หน่วย'] is not none else 'ไม่ทราบราคา' }}</dd></div>
+      <div><dt>มูลค่าเบิก (บาท)</dt><dd>{{ r['มูลค่าเบิก']|num if r['ราคา/หน่วย'] is not none else '–' }}</dd></div>
+      <div><dt>มูลค่าการใช้/เดือน (บาท)</dt><dd>{{ r['มูลค่าการใช้/เดือน']|num if r['ราคา/หน่วย'] is not none else '–' }}</dd></div>
+      <div><dt>กลุ่ม ABC</dt><dd>{{ r['กลุ่ม ABC'] or '–' }}</dd></div>
+    </dl>
+    {% if r['หมายเหตุ'] %}<p class="m-note">{{ icon('alert') }}<span>{{ r['หมายเหตุ'] }}</span></p>{% endif %}
+  </section>
+</div>

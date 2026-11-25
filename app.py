@@ -1,5 +1,5 @@
 """Flask app: หน้าเว็บ + HTMX partials + ตั้งค่า/สิทธิ์ + export"""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from flask import Flask, Response, abort, redirect, render_template, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -27,6 +27,12 @@ def fmt_num(value, decimals=0):
         return f'{float(value):,.{decimals}f}'
     except (TypeError, ValueError):
         return str(value)
+
+
+def fmt_num1(value):
+    """อัตราการใช้: ทศนิยม 1 ตำแหน่ง แต่ไม่แสดง .0 (100 ไม่ใช่ 100.0 / 221.5 คงเดิม)"""
+    text = fmt_num(value, 1)
+    return text[:-2] if text.endswith('.0') else text
 
 
 def fmt_date(value):
@@ -67,6 +73,7 @@ def create_app(settings=None, hosxp=None, queries=None):
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     app.jinja_env.filters['num'] = fmt_num
     app.jinja_env.filters['plain'] = fmt_plain
+    app.jinja_env.filters['num1'] = fmt_num1
     app.jinja_env.filters['thdate'] = fmt_date
     app.jinja_env.filters['thdatetime'] = lambda ts: export.thai_datetime(ts)
     auth_mod.install(app, auth)
@@ -144,6 +151,56 @@ def create_app(settings=None, hosxp=None, queries=None):
         stamp = datetime.fromtimestamp(facts.fetched_at).strftime('%Y%m%d-%H%M')
         return Response(body, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                         headers={'Content-Disposition': f'attachment; filename="stock-plan-{stamp}.xlsx"'})
+
+    # ── รายละเอียดรายการ (modal จากการ์ด/แถว) — ดูอย่างเดียว ─────────────────
+    def find_planned_row(dept, item, params):
+        """แถวแผนของรายการที่กด (คำนวณด้วยค่าเดียวกับบนจอ) → (แถว หรือ None ถ้าไม่พบ, facts) · HOSxP ล่มไม่มีแคช → HosxpError"""
+        facts = data.facts()
+        rows, _ = planning.plan(facts.rows, params)
+        for r in rows:
+            if r[planning.C_DEPT_ID] == dept and r[planning.C_ITEM_ID] == item:
+                return r, facts
+        return None, facts
+
+    def planned_row(dept, item, params):
+        """เหมือน find_planned_row แต่ตอบ 503/404 — ใช้กับส่วนหัว modal (static/app.js แสดงข้อความแทน)"""
+        try:
+            row, facts = find_planned_row(dept, item, params)
+        except HosxpError:
+            abort(503)
+        if row is None:            # รีเฟรชแล้วหาย หรือเป็นวัสดุที่ไม่ได้ถือสต็อก
+            abort(404)
+        return row, facts
+
+    @app.get('/partials/item/<int:dept>/<int:item>')
+    def partial_item(dept, item):
+        standard, params, errors, is_trial = plan_inputs()
+        row, facts = planned_row(dept, item, params)
+        return render_template('_item.html', r=row, e=planning.explain(row, params), params=params, is_trial=is_trial,
+                               status_class=planning.STATUS_CLASS, status_help=planning.STATUS_HELP,
+                               multi_dept=len({f.get(planning.F_DEPT) for f in facts.rows}) > 1,
+                               history_url=url_for('partial_item_history', dept=dept, item=item, **request.args))
+
+    @app.get('/partials/item/<int:dept>/<int:item>/history')
+    def partial_item_history(dept, item):
+        """ส่วนที่ต้องถาม HOSxP เพิ่ม (sql/04) — โหลดตามหลังเมื่อ modal เปิดแล้ว · ใช้ไม่ได้ → ข้อความในกล่อง ไม่ใช่ error"""
+        _, params, _, _ = plan_inputs()           # ใช้/สัปดาห์ไม่ขึ้นกับค่าทดลอง แต่รับไว้ให้หาแถวเดียวกับส่วนหัว
+        try:
+            row, _ = find_planned_row(dept, item, params)
+            detail = data.item_detail(dept, item) if row is not None else None
+        except HosxpError:
+            row = None
+        if row is None:            # กล่องนี้ถูกแทนที่ด้วยผลเสมอ (ไม่ใช่ error) — ไม่ให้ค้างที่ "กำลังดึงประวัติ"
+            return render_template('_item_history.html', error=True)
+        parts = {'week': [], 'pending': [], 'receipt': []}
+        for d in detail.rows:
+            parts.setdefault(d['ส่วน'], []).append(d)
+        today = date.today()
+        first = today - timedelta(days=int(row['_days']) - 1)          # วันแรกของข้อมูลการจ่ายที่ใช้คำนวณ
+        trend = planning.usage_trend(parts['week'], row[planning.C_WEEK], today, first_date=first)
+        receipts = sorted(parts['receipt'], key=lambda d: d['วันที่'] or date.min, reverse=True)
+        return render_template('_item_history.html', error=False, r=row, trend=trend, pending=parts['pending'],
+                               receipts=receipts, stale=detail.stale)
 
     # ── ตั้งค่า (ค่ามาตรฐานการวางแผนเบิก) ─────────────────────────────
     def settings_context(params=None, errors=None, saved=False):

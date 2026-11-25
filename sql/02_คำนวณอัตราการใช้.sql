@@ -154,6 +154,7 @@ base AS (
            d.department_name,
            si.item_id,
            si.item_name,
+           si.item_common_name,
            si.item_unit,
            si.item_package_name,
            COALESCE(pk.pack_qty, NULLIF(si.item_unit_qty, 0)) AS pack_qty,   -- [A6] ขนาดบรรจุจากใบเบิกล่าสุด (qty ÷ จำนวนแพ็ค)
@@ -191,6 +192,9 @@ SELECT department_name                AS "คลังย่อย",
        pack_qty                       AS "ขนาดบรรจุ",
        item_package_name              AS "ชื่อแพ็ค",
        has_base                       AS "มียอดตั้งต้น",
+       item_id                        AS "รหัสรายการ",        -- ใช้เปิดรายละเอียดรายการ (sql/04)
+       department_id                  AS "รหัสคลังย่อย",
+       item_common_name               AS "ชื่อสามัญ",
        unstocked                      AS "วัสดุไม่ถือสต็อก"   -- ไม่ใช่ยา + ไม่เคยรับเข้า → แอปซ่อนจากแผน (แสดงในข้อควรตรวจ)
 FROM base
 ORDER BY department_name, item_name;

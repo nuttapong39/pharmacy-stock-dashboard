@@ -211,3 +211,28 @@ def test_average_uses_days_with_data_when_less_than_window(db):
     assert planned['ห้องจ่ายยา']['ใช้เฉลี่ย/เดือน'] == Decimal('233')                  # 699 × 30 ÷ 90
     stock = {r['คลังย่อย']: r for r in run(db, STOCK, department_id=None) if r['ชื่อรายการ'] == 'Acyclovir 400 mg'}
     assert stock['กลุ่มงานการพยาบาล']['Avg (วัน)'] == 4 and stock['กลุ่มงานการพยาบาล']['เฉลี่ยต่อเดือน'] == Decimal('37500.0000')
+
+
+# ── 04 รายละเอียดรายการ ──────────────────────────────────────────
+DETAIL = '04_รายละเอียดรายการ'
+
+
+def test_detail_query_weeks_pending_and_receipts_for_omeprazole(db):
+    from datetime import date, timedelta
+    rows = run(db, DETAIL, department_id=1, item_id=4)                         # Omeprazole
+    weeks = [r for r in rows if r['ส่วน'] == 'week']
+    monday = date.today() - timedelta(days=date.today().weekday())
+    assert len(weeks) == 13 and weeks[-1]['วันที่'] == monday                   # ข้อมูลเกิน 13 สัปดาห์ → ตัดที่ 13 รวมสัปดาห์นี้
+    assert all(w['วันที่'].weekday() == 0 for w in weeks)
+    assert sum(w['จำนวน'] for w in weeks) == 600                               # จ่าย 600 เมื่อ 20 วันก่อน
+    pending = [r for r in rows if r['ส่วน'] == 'pending']
+    assert [(p['จำนวน'], p['ได้แล้ว'], p['ค้าง']) for p in pending] == [(500, 200, 300)]   # ใบพักไว้/ปิด/ยกเลิก/เก่า ไม่นับ
+    receipts = [r for r in rows if r['ส่วน'] == 'receipt']
+    assert [r['จำนวน'] for r in receipts] == [200]                              # ใบจ่ายที่ยกเลิก (150) ไม่นับ
+
+
+def test_detail_query_pending_matches_plan_facts(db):
+    plan = by_name(run(db, PLAN))
+    for name, r in plan.items():
+        rows = run(db, DETAIL, department_id=r['รหัสคลังย่อย'], item_id=r['รหัสรายการ'])
+        assert sum(p['ค้าง'] for p in rows if p['ส่วน'] == 'pending') == r['ยอดค้างเบิก'], name

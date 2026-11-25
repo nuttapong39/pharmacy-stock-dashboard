@@ -1,5 +1,6 @@
 """ตัวช่วยของชุดทดสอบ (import ตรง ๆ ได้ — อย่าใส่ใน conftest.py เพราะมี conftest.py สองตัว)"""
 import hashlib
+import zlib
 from decimal import Decimal
 
 import data as data_mod
@@ -26,6 +27,11 @@ def md5_upper(text):
     return hashlib.md5(text.encode('utf-8')).hexdigest().upper()
 
 
+def item_id(name):
+    """รหัสรายการคงที่ต่อชื่อ (ใช้สร้าง URL รายละเอียดในเทสต์)"""
+    return zlib.crc32(name.encode('utf-8')) % 100000
+
+
 def fact_row(name='Acyclovir 400 mg', left=854, used=699, days=90, pending=0, price=1.6, pack=None, **kw):
     """แถวข้อเท็จจริงที่ sql/02 ส่งมา (planning.py เป็นคนคำนวณสถานะ/ควรเบิก)"""
     row = {
@@ -33,6 +39,7 @@ def fact_row(name='Acyclovir 400 mg', left=854, used=699, days=90, pending=0, pr
         'ยอดคงเหลือ': Decimal(left), 'ยอดค้างเบิก': Decimal(pending), 'ยอดใช้': Decimal(used), 'จำนวนวันที่มีข้อมูล': days,
         'ราคาต่อหน่วย': None if price is None else Decimal(str(price)), 'ขนาดบรรจุ': None if pack is None else Decimal(pack),
         'ชื่อแพ็ค': None, 'มียอดตั้งต้น': True, 'วัสดุไม่ถือสต็อก': False,
+        'รหัสรายการ': item_id(name), 'รหัสคลังย่อย': 1, 'ชื่อสามัญ': None,
     }
     row.update(kw)
     return row
@@ -67,6 +74,8 @@ class FakeHosxp:
     def __init__(self, queries, fact_rows=None, stock_rows=None, officers=None):
         self.plan_text = queries[data_mod.PLAN_QUERY].text
         self.stock_text = queries[data_mod.STOCK_QUERY].text
+        self.detail_text = queries[data_mod.DETAIL_QUERY].text
+        self.detail_rows = []
         self.fact_rows = fact_rows if fact_rows is not None else [fact_row()]
         self.stock_rows = stock_rows if stock_rows is not None else [stock_row()]
         # login → {'name', 'password' (ไม่เข้ารหัส), 'md5', 'active'}
@@ -86,6 +95,8 @@ class FakeHosxp:
             return list(self.fact_rows)
         if sql == self.stock_text:
             return list(self.stock_rows)
+        if sql == self.detail_text:
+            return list(self.detail_rows)
         if 'ILIKE' in sql:                                   # ค้นหา officer (หน้าสิทธิ์ผู้ใช้): pattern = %คำค้น% (escape \ % _)
             needle = _unlike((params or {}).get('q', ''))
             return [{'login': k, 'name': o['name']} for k, o in sorted(self.officers.items())

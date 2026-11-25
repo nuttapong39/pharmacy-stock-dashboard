@@ -3,6 +3,7 @@ from decimal import Decimal
 import pytest
 
 import config
+import data as data_mod
 import sqlfiles
 from sqlfiles import SqlFileError
 
@@ -71,7 +72,7 @@ def test_duplicate_param_is_rejected():
 def test_real_sql_files_load_and_every_param_is_settable_from_env():
     queries = sqlfiles.load_dir(config.SQL_DIR)
     assert set(queries) >= {'01_THOSxPInventoryStockDepartmentI', '02_คำนวณอัตราการใช้', '03_ตรวจเทียบกับ_export'}
-    settable = set(config.load(env={}).sql_params())
+    settable = set(config.load(env={}).sql_params()) | set(data_mod.REQUEST_PARAMS)
     for name, q in queries.items():
         assert q.param_names, name
         assert set(q.param_names) <= settable, (name, set(q.param_names) - settable)

@@ -9,6 +9,10 @@ import planning
 
 PLAN_QUERY = '02_คำนวณอัตราการใช้'
 STOCK_QUERY = '01_THOSxPInventoryStockDepartmentI'
+DETAIL_QUERY = '04_รายละเอียดรายการ'
+# ค่าใน params ที่แอปใส่เองต่อคำขอ (ไม่ได้มาจาก .env) — รายการที่ผู้ใช้กดดูรายละเอียด
+REQUEST_PARAMS = ('item_id',)
+DETAIL_COLUMNS = ('ส่วน', 'วันที่', 'จำนวน', 'ได้แล้ว', 'ค้าง')
 
 PLAN_FACT_COLUMNS = planning.FACT_COLUMNS
 C_DATA_DAYS = planning.F_DAYS
@@ -33,10 +37,10 @@ class Data:
         self.queries = queries
         self.cache = cache
 
-    def _run(self, name):
+    def _run(self, name, key=None, **override):
         query = self.queries[name]
-        params = query.bind(self.settings.sql_params())
-        return self.cache.get(name, lambda: self.hosxp.fetch(query.text, params))
+        params = query.bind({**self.settings.sql_params(), **override})
+        return self.cache.get(key or name, lambda: self.hosxp.fetch(query.text, params))
 
     def facts(self):
         """ข้อเท็จจริงรายยาจาก sql/02 (คงเหลือ ค้างเบิก ยอดใช้ ราคา ขนาดบรรจุ)"""
@@ -44,3 +48,8 @@ class Data:
 
     def stock(self):
         return self._run(STOCK_QUERY)
+
+    def item_detail(self, department_id, item_id):
+        """sql/04 ของรายการเดียว (ยอดใช้รายสัปดาห์ ใบเบิกค้าง รับเข้าล่าสุด) — แคชแยกต่อรายการ 5 นาที ดึงเมื่อมีคนกดดูเท่านั้น"""
+        return self._run(DETAIL_QUERY, f'{DETAIL_QUERY}:{department_id}:{item_id}',
+                         department_id=department_id, item_id=item_id)

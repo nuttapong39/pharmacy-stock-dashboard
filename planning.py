@@ -4,15 +4,17 @@
 นิยามคำทั้งหมดอยู่ใน CONTEXT.md — สูตรตามไฟล์ Excel แผนเบิกยา_Dashboard.xlsx ปรับให้เข้ากับยอดค้างเบิก/ยอดติดลบ/ปัดหน่วยบรรจุของระบบ
 """
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 
 # ── คอลัมน์ข้อเท็จจริงที่ sql/02 ต้องส่งมา (tests/test_sql_contract.py ตรวจว่ามีใน SQL จริง) ──
 F_DEPT, F_NAME, F_UNIT, F_TYPE = 'คลังย่อย', 'ชื่อรายการ', 'หน่วย', 'ชนิด'
 F_LEFT, F_PENDING, F_USED, F_DAYS = 'ยอดคงเหลือ', 'ยอดค้างเบิก', 'ยอดใช้', 'จำนวนวันที่มีข้อมูล'
 F_PRICE, F_PACK_QTY, F_PACK_NAME, F_HAS_BASE = 'ราคาต่อหน่วย', 'ขนาดบรรจุ', 'ชื่อแพ็ค', 'มียอดตั้งต้น'
+F_ITEM_ID, F_DEPT_ID, F_GENERIC = 'รหัสรายการ', 'รหัสคลังย่อย', 'ชื่อสามัญ'   # ใช้เปิดรายละเอียดรายการ (modal)
 F_UNSTOCKED = 'วัสดุไม่ถือสต็อก'          # วัสดุ (ไม่ใช่ยา) ที่ไม่เคยรับเข้าคลังย่อย — ซ่อนจากแผน แต่เปิดดูรายชื่อได้
 FACT_COLUMNS = (F_DEPT, F_NAME, F_UNIT, F_TYPE, F_LEFT, F_PENDING, F_USED, F_DAYS,
-                F_PRICE, F_PACK_QTY, F_PACK_NAME, F_HAS_BASE, F_UNSTOCKED)
+                F_PRICE, F_PACK_QTY, F_PACK_NAME, F_HAS_BASE, F_UNSTOCKED, F_ITEM_ID, F_DEPT_ID, F_GENERIC)
 
 # ── คอลัมน์ของแถวแผน (ใช้ในเทมเพลตและ export) ──
 C_RANK, C_DEPT, C_NAME, C_UNIT, C_TYPE = 'ลำดับ', 'คลังย่อย', 'ชื่อรายการ', 'หน่วย', 'ชนิด'
@@ -28,8 +30,11 @@ C_NEED_VALUE, C_EXCESS, C_USE_VALUE = 'มูลค่าเบิก', 'มู�
 C_ABC, C_NOTE = 'กลุ่ม ABC', 'หมายเหตุ'
 C_MIN, C_MAX, C_NEED_MINMAX = 'Min stock', 'Max stock', 'ควรเบิกเพิ่ม (Min/Max)'      # แสดงเมื่อเปิด "ใช้ทั้งสองวิธี"
 
+C_ITEM_ID, C_DEPT_ID, C_GENERIC = F_ITEM_ID, F_DEPT_ID, F_GENERIC
+
 ROW_KEYS = (C_RANK, C_DEPT, C_NAME, C_UNIT, C_TYPE, C_STATUS, C_LEFT, C_PENDING, C_MONTH, C_WEEK, C_TARGET, C_NEED_RAW, C_NEED,
-            C_PACK, C_WEEKS, C_PRICE, C_VALUE, C_NEED_VALUE, C_EXCESS, C_USE_VALUE, C_ABC, C_NOTE)
+            C_PACK, C_WEEKS, C_PRICE, C_VALUE, C_NEED_VALUE, C_EXCESS, C_USE_VALUE, C_ABC, C_NOTE,
+            C_ITEM_ID, C_DEPT_ID, C_GENERIC)
 MINMAX_KEYS = (C_MIN, C_MAX, C_NEED_MINMAX)
 
 # ── สถานะ (ลำดับ = ความเร่งด่วนมากไปน้อย) ──
@@ -229,6 +234,8 @@ def _plan_one(fact, params):
         C_TARGET: target, C_NEED_RAW: need_units, C_NEED: need, C_PACK: pack_label, C_WEEKS: weeks,
         C_PRICE: price, C_VALUE: value, C_NEED_VALUE: need_value, C_EXCESS: excess, C_USE_VALUE: use_value,
         C_ABC: None, C_NOTE: ' | '.join(notes),
+        C_ITEM_ID: fact.get(F_ITEM_ID), C_DEPT_ID: fact.get(F_DEPT_ID), C_GENERIC: fact.get(F_GENERIC),
+        '_used': used, '_days': days, '_pack_qty': pack_qty, '_pack_name': (fact.get(F_PACK_NAME) or '').strip() or 'แพ็ค',
         '_need_price_missing': need > 0 and price is None,
     }
     if params.show_minmax:
@@ -285,6 +292,52 @@ def plan(facts, params):
     kept, hidden = split_unstocked(facts)
     rows = plan_rows(kept, params)
     return rows, summarize(rows, hidden)
+
+
+# ── รายละเอียดรายการ (modal) ─────────────────────────────────────
+TREND_RECENT_WEEKS = 4          # ใช้เฉลี่ยช่วงหลัง = 4 สัปดาห์เต็มล่าสุด
+TREND_WARN_PCT = 30             # ต่างจากใช้เฉลี่ย/สัปดาห์ที่ใช้คำนวณเกินนี้ → เตือน (ไม่เปลี่ยนตัวเลขควรเบิก)
+
+
+def explain(row, params):
+    """ที่มาของ "ควรเบิกเพิ่ม" ทีละขั้น + พอใช้หลังเบิก (CONTEXT.md) — จากแถวแผนที่คำนวณด้วยค่าเดียวกับบนจอ"""
+    per_week = row[C_WEEK]
+    pack_qty = row.get('_pack_qty')
+    has_pack = pack_qty is not None and pack_qty > 1
+    after = None
+    if per_week > 0:
+        after = (row[C_LEFT] + row[C_PENDING] + row[C_NEED]) / per_week
+    return {
+        'used': row['_used'], 'days': row['_days'], 'per_week': per_week,
+        'cycle': params.cycle_weeks, 'reserve': params.reserve_weeks, 'target': row[C_TARGET],
+        'left': row[C_LEFT], 'pending': row[C_PENDING], 'need_units': row[C_NEED_RAW], 'need': row[C_NEED],
+        'pack_qty': pack_qty if has_pack else None, 'pack_name': row.get('_pack_name') if has_pack else None,
+        'packs': (row[C_NEED] / pack_qty) if has_pack else None,
+        'weeks_now': row[C_WEEKS], 'weeks_after': after,
+    }
+
+
+def usage_trend(week_rows, per_week, today, first_date=None):
+    """ยอดใช้รายสัปดาห์ (สัปดาห์เริ่มวันจันทร์) → แท่งกราฟ + ใช้เฉลี่ย 4 สัปดาห์เต็มล่าสุด เทียบกับค่าที่ใช้คำนวณ
+    สัปดาห์ที่ไม่ครบ (สัปดาห์นี้ และสัปดาห์ที่เริ่มก่อน first_date = วันแรกของข้อมูล) → แสดงจาง ไม่นับในค่าเฉลี่ยช่วงหลัง"""
+    current = today - timedelta(days=today.weekday())
+    rows = sorted(week_rows, key=lambda w: w['วันที่'])
+    peak = max((_num(w['จำนวน']) for w in rows), default=_ZERO)
+    bars = []
+    for w in rows:
+        qty = _num(w['จำนวน'])
+        start = w['วันที่']
+        bars.append({'start': start, 'end': start + timedelta(days=6), 'qty': qty, 'partial': start >= current or (first_date is not None and start < first_date),
+                     'pct': float(qty * 100 / peak) if peak > 0 else 0.0})
+    complete = [b['qty'] for b in bars if not b['partial']]
+    recent = None
+    if len(complete) >= TREND_RECENT_WEEKS:
+        recent = sum(complete[-TREND_RECENT_WEEKS:], _ZERO) / TREND_RECENT_WEEKS
+    diff = None
+    if recent is not None and per_week > 0:
+        diff = int(((recent - per_week) * 100 / per_week).to_integral_value())
+    return {'bars': bars, 'recent_avg': recent, 'calc_avg': per_week, 'diff_pct': diff,
+            'warn': diff is not None and abs(diff) > TREND_WARN_PCT}
 
 
 # ── สรุปสำหรับหน้า Dashboard และ export ────────────────────────────

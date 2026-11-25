@@ -16,6 +16,11 @@
   </ul>
   {% else %}<p class="muted">{{ empty }}</p>{% endif %}
 {%- endmacro %}
+{# กดการ์ด/แถวแล้วเปิดรายละเอียด (modal) — static/app.js อ่าน data-item แล้วโหลดเข้า <dialog id="item-modal"> #}
+{% macro open_item(r, row=False) -%}
+{# แถวตารางคงบทบาท row (โปรแกรมอ่านหน้าจอยังอ่านเป็นตาราง) — การ์ดเป็นปุ่ม #}
+{% if r['รหัสรายการ'] is not none and r['รหัสคลังย่อย'] is not none %} data-item="{{ url_for('partial_item', dept=r['รหัสคลังย่อย'], item=r['รหัสรายการ']) }}" tabindex="0"{% if not row %} role="button"{% endif %} aria-haspopup="dialog" aria-label="ดูรายละเอียด {{ r['ชื่อรายการ'] }}"{% endif %}
+{%- endmacro %}
 {% if oob %}<div id="focus" hx-swap-oob="innerHTML">{% include '_focus.html' %}</div>
 {% if not error %}<span id="tab-need-count" class="tab-count" hx-swap-oob="true">{{ summary.need_items if summary.need_items else '' }}</span>{% endif %}{% endif %}
 {% if not error %}
@@ -40,7 +45,7 @@
       <div class="card-grid">
       {% for r in members %}
         {% set ns.i = ns.i + 1 %}
-        <article class="need-card st-{{ cls }}{% if ns.i > shown %} extra{% endif %}">
+        <article class="need-card st-{{ cls }}{% if ns.i > shown %} extra{% endif %}"{{ open_item(r) }}>
           <span class="card-bg">{{ icon('pill') }}</span>
           <header class="card-head">
             <h4 class="card-name">{{ r['ชื่อรายการ'] }}</h4>
@@ -129,7 +134,7 @@
         <tbody>
         {% for r in plan_rows %}
           {% set cls = status_class[r['สถานะ']] %}
-          <tr class="st-{{ cls }}" data-name="{{ r['ชื่อรายการ']|lower }}" data-status="{{ r['สถานะ'] }}" data-type="{{ r['ชนิด'] or '' }}" data-abc="{{ r['กลุ่ม ABC'] or '' }}">
+          <tr class="st-{{ cls }}" data-name="{{ r['ชื่อรายการ']|lower }}" data-status="{{ r['สถานะ'] }}" data-type="{{ r['ชนิด'] or '' }}" data-abc="{{ r['กลุ่ม ABC'] or '' }}"{{ open_item(r, row=True) }}>
             <td class="c-name" data-label="ชื่อรายการ" data-v="{{ r['ชื่อรายการ']|lower }}">
               <span class="nm">{{ r['ชื่อรายการ'] }}</span>
               <span class="sub">{{ r['หน่วย'] }}{% if r['ชนิด'] %} · {{ r['ชนิด'] }}{% endif %}{% if r['หมายเหตุ'] %} · {{ r['หมายเหตุ'] }}{% endif %}</span>

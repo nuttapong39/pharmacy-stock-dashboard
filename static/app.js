@@ -205,8 +205,89 @@
     if (go) { setTab(go.getAttribute('data-goto-tab')); window.scrollTo(0, 0); }
   });
 
+  // ── รายละเอียดรายการ (modal) — กดการ์ด/แถวที่มี data-item · ดูอย่างเดียว ──
+  var modal = document.getElementById('item-modal');
+  var modalBody = document.getElementById('item-modal-body');
+  var opener = null;
+  var currentItem = null;                                         // URL ที่กำลังเปิด — คำตอบเก่าที่มาช้าจะไม่ทับ
+
+  function trialQuery() {                                         // ค่าทดลองเดียวกับบนจอ (ค่ามาตรฐาน → ไม่ต้องส่ง)
+    if (!form || isDefault()) return '';
+    var qs = new URLSearchParams();
+    paramInputs().forEach(function (i) { qs.set(i.name, i.value); });
+    return '?' + qs.toString();
+  }
+
+  function modalMessage(text) {
+    modalBody.innerHTML = '';
+    var p = document.createElement('p');
+    p.className = 'modal-msg';
+    p.textContent = text;
+    var close = document.createElement('button');
+    close.type = 'button'; close.className = 'modal-close'; close.textContent = '✕';
+    close.setAttribute('data-close-modal', ''); close.setAttribute('aria-label', 'ปิด');
+    modalBody.appendChild(close);
+    modalBody.appendChild(p);
+  }
+
+  function openItem(el) {
+    if (!modal || !window.htmx || typeof modal.showModal !== 'function') return;
+    opener = el;
+    currentItem = el.getAttribute('data-item') + trialQuery();
+    modalMessage('กำลังโหลด…');
+    modalBody.setAttribute('aria-busy', 'true');
+    if (!modal.open) modal.showModal();
+    window.htmx.ajax('GET', currentItem, { target: '#item-modal-body', swap: 'innerHTML' });
+  }
+
+  if (modal) {
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal || e.target.closest('[data-close-modal]')) modal.close();   // คลิกพื้นหลัง หรือปุ่ม ✕
+    });
+    modal.addEventListener('close', function () {
+      if (modal.open) return;                // event close มาช้า (async) — ถูกเปิดรายการใหม่ไปแล้ว อย่าล้าง
+      modalBody.innerHTML = '';
+      modalBody.removeAttribute('aria-busy');
+      if (opener && document.body.contains(opener)) opener.focus();
+      opener = null;
+      currentItem = null;
+    });
+    document.body.addEventListener('htmx:responseError', function (e) {
+      if (e.detail && e.detail.target === modalBody) {
+        modalMessage(e.detail.xhr && e.detail.xhr.status === 404
+          ? 'ไม่พบรายการนี้แล้ว (ข้อมูลอาจรีเฟรชไปแล้ว) — ปิดแล้วลองใหม่'
+          : 'โหลดรายละเอียดไม่สำเร็จ — ลองใหม่อีกครั้ง');
+      }
+    });
+    document.body.addEventListener('htmx:beforeSwap', function (e) {
+      if (e.detail && e.detail.target === modalBody) {               // ปิดไปแล้ว หรือเปิดรายการอื่นแล้ว → ทิ้งคำตอบนี้
+        var path = e.detail.requestConfig && e.detail.requestConfig.path;
+        if (!modal.open || path !== currentItem) e.detail.shouldSwap = false;
+      }
+    });
+    document.body.addEventListener('htmx:afterSwap', function (e) {
+      if (e.detail && e.detail.target === modalBody) {
+        modalBody.removeAttribute('aria-busy');
+        var btn = modalBody.querySelector('.modal-close');
+        if (btn) btn.focus();
+      }
+    });
+    live.addEventListener('click', function (e) {
+      var el = e.target.closest('[data-item]');
+      if (el && !e.target.closest('a, button, input, select')) openItem(el);
+    });
+    live.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var el = e.target.closest('[data-item]');
+      if (el && el === e.target) { e.preventDefault(); openItem(el); }
+    });
+  }
+
   // หลัง HTMX สลับข้อมูลใหม่ ให้คงแท็บ ตัวกรอง การเรียง และลิงก์ส่งออกเดิมไว้
-  function afterRefresh() { rebuildOptions(); reapplySorts(); applyFilters(); syncLinks(); }
+  function afterRefresh(e) {
+    if (modal && e && e.detail && e.detail.target && modal.contains(e.detail.target)) return;   // swap ใน modal ไม่เกี่ยวกับตาราง
+    rebuildOptions(); reapplySorts(); applyFilters(); syncLinks();
+  }
   document.body.addEventListener('htmx:afterSwap', afterRefresh);
   document.body.addEventListener('htmx:afterSettle', syncLinks);
 

@@ -1,11 +1,12 @@
 import io
 import re
+from decimal import Decimal
 
 import pytest
 from openpyxl import load_workbook
 
 import planning
-from helpers import fact_row, login, status_facts, stock_row
+from helpers import fact_row, item_id, login, status_facts, stock_row
 
 
 @pytest.fixture
@@ -479,3 +480,89 @@ def test_need_tab_has_a_print_button_only_when_there_is_something_to_print(logge
 def test_no_print_button_without_items(logged, fake):
     fake.fact_rows = [fact_row('พอแล้ว', left=500, used=400, days=28)]
     assert 'data-print' not in logged.get('/').get_data(as_text=True)
+
+
+# ── รายละเอียดรายการ (modal) ─────────────────────────────────────
+def detail_url(name, suffix=''):
+    return f'/partials/item/1/{item_id(name)}{suffix}'
+
+
+def test_need_cards_and_plan_rows_open_the_detail_modal(logged, fake):
+    fake.fact_rows = status_facts()
+    html = logged.get('/').get_data(as_text=True)
+    card = cards(html).split('<article')[1].split('>')[0]
+    assert f'data-item="{detail_url("หมดของ")}"' in card and 'tabindex="0"' in card and 'role="button"' in card
+    plan = html.split('id="plan-table"')[1].split('</table>')[0]
+    assert f'data-item="{detail_url("เพียงพอจ้า")}"' in plan
+    assert '<dialog id="item-modal"' in html
+
+
+def test_detail_explains_the_need_step_by_step(logged, fake):
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=50, used=400, days=28, pending=100, ชื่อสามัญ='example 10 mg')]   # 100/สัปดาห์
+    html = logged.get(detail_url('ยาตัวอย่าง')).get_data(as_text=True)
+    assert 'ยาตัวอย่าง' in html and 'example 10 mg' in html
+    assert 'ยอดใช้ 400 ใน 28 วัน' in html and '100 ต่อสัปดาห์' in html
+    assert 'เป้าหมายคงคลัง 300' in html and '>150<' in html                    # 300 − 50 − 100
+    assert 'พอใช้หลังเบิก' in html and '3.0 สัปดาห์' in html and '0.5 สัปดาห์' in html
+    assert 'กลุ่ม ABC' in html and f'hx-get="{detail_url("ยาตัวอย่าง", "/history")}"' in html
+
+
+def test_detail_follows_trial_values(logged, fake):
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=50, used=400, days=28)]
+    html = logged.get(detail_url('ยาตัวอย่าง') + '?cycle=4&reserve=1&overstock=20').get_data(as_text=True)
+    assert 'เป้าหมายคงคลัง 500' in html and '(รอบ 4 + สำรอง 1 สัปดาห์)' in html
+
+
+def test_detail_shows_pack_count(logged, fake):
+    fake.fact_rows = [fact_row('ยาแพ็ค', left=135, used=400, days=28, pack=500, ชื่อแพ็ค='กล่อง')]
+    html = logged.get(detail_url('ยาแพ็ค')).get_data(as_text=True)
+    assert '= 1 กล่อง × 500' in html and 'ก่อนปัด 165' in html
+
+
+def test_detail_of_unknown_item_is_404(logged, fake):
+    assert logged.get('/partials/item/1/999999').status_code == 404
+
+
+def test_detail_requires_login(client):
+    assert client.get('/partials/item/1/1').status_code in (302, 401)
+
+
+def test_detail_history_shows_weeks_pending_and_receipts(logged, fake):
+    from datetime import date, timedelta
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=50, used=900, days=63)]          # คำนวณ 100/สัปดาห์ ข้อมูล 9 สัปดาห์
+    monday = date.today() - timedelta(days=date.today().weekday())
+    fake.detail_rows = ([{'ส่วน': 'week', 'วันที่': monday - timedelta(weeks=i), 'จำนวน': Decimal(q), 'ได้แล้ว': None, 'ค้าง': None}
+                         for i, q in ((4, 150), (3, 150), (2, 150), (1, 150), (0, 20))] +
+                        [{'ส่วน': 'pending', 'วันที่': monday, 'จำนวน': Decimal(500), 'ได้แล้ว': Decimal(200), 'ค้าง': Decimal(300)},
+                         {'ส่วน': 'receipt', 'วันที่': monday - timedelta(days=10), 'จำนวน': Decimal(1500), 'ได้แล้ว': None, 'ค้าง': None}])
+    html = logged.get(detail_url('ยาตัวอย่าง', '/history')).get_data(as_text=True)
+    assert html.count('class="wk-bar') == 5 and html.count('wk-bar is-partial') == 1
+    assert 'มากกว่าค่าเฉลี่ยที่ใช้คำนวณ 50%' in html                           # 150 เทียบ 100
+    assert '>300<' in html and '1,500' in html
+
+
+def test_detail_history_is_cached_per_item(logged, fake):
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=50, used=400, days=28)]
+    logged.get(detail_url('ยาตัวอย่าง', '/history'))
+    logged.get(detail_url('ยาตัวอย่าง', '/history'))
+    assert fake.count(fake.detail_text) == 1
+
+
+def test_detail_history_when_hosxp_down_shows_a_message(logged, fake):
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=50, used=400, days=28)]
+    logged.get('/')                                                               # แผนอยู่ในแคชแล้ว
+    fake.down = True
+    resp = logged.get(detail_url('ยาตัวอย่าง', '/history'))
+    assert resp.status_code == 200 and 'ดึงประวัติจาก HOSxP ไม่ได้' in resp.get_data(as_text=True)
+
+
+def test_detail_history_never_errors_so_the_loading_box_is_always_replaced(logged, fake):
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=50, used=400, days=28)]
+    resp = logged.get('/partials/item/1/999999/history')                          # ไม่พบรายการ
+    assert resp.status_code == 200 and 'ดึงประวัติจาก HOSxP ไม่ได้' in resp.get_data(as_text=True)
+
+
+def test_detail_passes_trial_values_on_to_the_history_request(logged, fake):
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=50, used=400, days=28)]
+    html = logged.get(detail_url('ยาตัวอย่าง') + '?cycle=4&reserve=1&overstock=20').get_data(as_text=True)
+    assert 'history?cycle=4&amp;reserve=1&amp;overstock=20' in html

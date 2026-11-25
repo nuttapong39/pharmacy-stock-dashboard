@@ -293,3 +293,66 @@ def test_summary_lists_hidden_items_without_counting_them():
     s = pl.summarize(sample_rows(), unstocked=[crutch])
     assert s['total_items'] == 6 and [f[pl.F_NAME] for f in s['unstocked_rows']] == ['ไม้ค้ำยัน No.46']
     assert pl.summarize([])['unstocked_rows'] == []
+
+
+# ── รายละเอียดรายการ (modal) ─────────────────────────────────────
+def test_rows_carry_ids_and_generic_name_for_the_detail_modal():
+    r = one({**fact(name='Tramadol'), pl.F_ITEM_ID: 42, pl.F_DEPT_ID: 1, pl.F_GENERIC: 'tramadol hcl'})
+    assert r[pl.C_ITEM_ID] == 42 and r[pl.C_DEPT_ID] == 1 and r[pl.C_GENERIC] == 'tramadol hcl'
+
+
+def test_explain_walks_through_the_need_and_packs():
+    r = one(fact(used=400, days=28, left=135, pending=0, pack=500, pack_name='กล่อง'))      # 100/สัปดาห์ เป้าหมาย 300
+    e = pl.explain(r, PlanParams())
+    assert e['used'] == 400 and e['days'] == 28 and e['per_week'] == 100
+    assert e['cycle'] == 2 and e['reserve'] == 1 and e['target'] == 300
+    assert e['need_units'] == 165 and e['need'] == 500 and e['packs'] == 1 and e['pack_qty'] == 500 and e['pack_name'] == 'กล่อง'
+
+
+def test_weeks_after_restock_counts_left_pending_and_need():
+    r = one(fact(used=400, days=28, left=50, pending=100))                                 # เป้าหมาย 300 → เบิก 150
+    e = pl.explain(r, PlanParams())
+    assert e['weeks_now'] == D('0.5') and e['weeks_after'] == 3                             # (50 + 100 + 150) ÷ 100
+
+
+def test_weeks_after_is_empty_without_usage():
+    assert pl.explain(one(fact(used=0, left=10)), PlanParams())['weeks_after'] is None
+
+
+from datetime import date
+
+
+def weeks(*qty, first=date(2026, 9, 28)):
+    from datetime import timedelta
+    return [{'ส่วน': 'week', 'วันที่': first + timedelta(weeks=i), 'จำนวน': D(q)} for i, q in enumerate(qty)]
+
+
+def test_usage_trend_marks_the_current_week_partial_and_excludes_it_from_the_recent_average():
+    # จันทร์ 28 ก.ย. … 9 พ.ย. (7 สัปดาห์) วันนี้ พุธ 11 พ.ย. → สัปดาห์สุดท้ายยังไม่ครบ
+    t = pl.usage_trend(weeks(2, 144, 207, 850, 835, 457, 50), D(430), today=date(2026, 11, 11))
+    assert [b['partial'] for b in t['bars']] == [False] * 6 + [True]
+    assert t['recent_avg'] == D('587.25')                                                   # (207 + 850 + 835 + 457) ÷ 4
+    assert t['diff_pct'] == 37 and t['warn'] is True
+    assert t['bars'][3]['pct'] == 100 and t['bars'][0]['pct'] < 1
+
+
+def test_usage_trend_does_not_warn_within_thirty_percent():
+    t = pl.usage_trend(weeks(100, 110, 90, 120, 30), D(100), today=date(2026, 10, 28))
+    assert t['recent_avg'] == D('105') and t['diff_pct'] == 5 and t['warn'] is False
+
+
+def test_usage_trend_needs_four_complete_weeks_for_a_recent_average():
+    t = pl.usage_trend(weeks(100, 300, 10), D(100), today=date(2026, 10, 14))
+    assert t['recent_avg'] is None and t['warn'] is False and len(t['bars']) == 3
+
+
+def test_usage_trend_is_safe_without_rows():
+    t = pl.usage_trend([], D(0), today=date(2026, 11, 11))
+    assert t['bars'] == [] and t['recent_avg'] is None and t['warn'] is False
+
+
+def test_usage_trend_treats_weeks_before_the_first_data_day_as_partial():
+    # ข้อมูลเริ่มพฤหัส 1 ต.ค. → สัปดาห์ 28 ก.ย. ไม่ครบ ไม่นับในค่าเฉลี่ยช่วงหลัง
+    t = pl.usage_trend(weeks(20, 100, 110, 90, 120, 30), D(100), today=date(2026, 11, 4), first_date=date(2026, 10, 1))
+    assert [b['partial'] for b in t['bars']] == [True, False, False, False, False, True]
+    assert t['recent_avg'] == D('105')

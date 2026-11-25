@@ -70,3 +70,8 @@ def test_sql_02_returns_facts_only_no_status_or_plan_math():
     for status in planning.STATUS_ORDER:
         assert f"'{status}'" not in code, status
     assert 'ceil(' not in code.lower() and 'weeks_per_month' not in code
+
+
+def test_detail_columns_exist_in_sql_04():
+    missing = [c for c in data_mod.DETAIL_COLUMNS if c not in _aliases(_read(data_mod.DETAIL_QUERY))]
+    assert not missing, missing

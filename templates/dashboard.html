@@ -57,5 +57,10 @@
      hx-get="{{ url_for('partial_live', bg=1) }}" hx-include="#plan-params" hx-trigger="every 300s" hx-swap="innerHTML">
   {% include '_live.html' %}
 </div>
+
+{# รายละเอียดรายการ: เนื้อหาโหลดจาก /partials/item/… เมื่อกดการ์ดหรือแถว (ดูอย่างเดียว) #}
+<dialog id="item-modal" class="modal" aria-label="รายละเอียดรายการ">
+  <div id="item-modal-body" class="modal-inner" aria-live="polite"></div>
+</dialog>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='app.js') }}"></script>{% endblock %}

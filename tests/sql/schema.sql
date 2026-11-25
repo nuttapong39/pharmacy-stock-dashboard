@@ -17,7 +17,8 @@ CREATE TABLE stock_item (
     item_unit         varchar,
     item_type         integer,
     item_unit_qty     integer,
-    item_package_name varchar
+    item_package_name varchar,
+    item_common_name  varchar
 );
 
 CREATE TABLE stock_draw (

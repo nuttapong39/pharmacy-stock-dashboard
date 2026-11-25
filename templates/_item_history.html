@@ -1,0 +1,49 @@
+{# ประวัติรายการจาก sql/04: ยอดใช้รายสัปดาห์ (D) · ใบเบิกค้าง (E) · รับเข้าล่าสุด (F) — แทนที่กล่อง "กำลังดึงประวัติ" ใน _item.html #}
+{% from '_icons.html' import icon %}
+{% if error %}
+<p class="m-note">{{ icon('alert') }}<span>ดึงประวัติจาก HOSxP ไม่ได้ในขณะนี้ — ลองปิดแล้วเปิดใหม่อีกครั้ง</span></p>
+{% else %}
+<section class="m-sec">
+  <h3>ยอดใช้รายสัปดาห์ <span class="muted">(สัปดาห์เริ่มวันจันทร์)</span></h3>
+  {% if trend.bars %}
+  <svg class="wk-chart" viewBox="0 0 {{ trend.bars|length * 10 }} 100" preserveAspectRatio="none" role="img" aria-label="กราฟยอดใช้รายสัปดาห์">
+    {% for b in trend.bars %}
+    {% set h = [b.pct, 1.5]|max if b.qty > 0 else 0.6 %}
+    <rect class="wk-bar{% if b.partial %} is-partial{% endif %}" x="{{ loop.index0 * 10 + 1.5 }}" y="{{ '%.2f'|format(100 - h) }}" width="7" height="{{ '%.2f'|format(h) }}"><title>{{ b.start|thdate }}–{{ b.end|thdate }}: {{ b.qty|num }}{% if b.partial %} (ยังไม่ครบสัปดาห์){% endif %}</title></rect>
+    {% endfor %}
+  </svg>
+  <ol class="wk-axis">
+    {% for b in trend.bars %}<li{% if b.partial %} class="is-partial"{% endif %}><b>{{ b.qty|num }}</b><span>{{ b.start.day }}/{{ b.start.month }}</span></li>{% endfor %}
+  </ol>
+  <p class="wk-legend muted">ใช้เฉลี่ยที่ใช้คำนวณ <b>{{ trend.calc_avg|num1 }}</b>/สัปดาห์
+    {% if trend.recent_avg is not none %} · 4 สัปดาห์เต็มล่าสุด <b>{{ trend.recent_avg|num1 }}</b>/สัปดาห์{% endif %}
+    · แท่งจาง = สัปดาห์นี้ (ยังไม่ครบ ไม่นับ)</p>
+  {% if trend.warn %}
+  <p class="m-warn">{{ icon('alert') }}<span>4 สัปดาห์ล่าสุดใช้{% if trend.diff_pct > 0 %}มากกว่า{% else %}น้อยกว่า{% endif %}ค่าเฉลี่ยที่ใช้คำนวณ {{ trend.diff_pct|abs }}%
+    — {% if trend.diff_pct > 0 %}พิจารณาเบิกเพิ่มจากที่ระบบแนะนำ{% else %}อาจเบิกน้อยกว่าที่ระบบแนะนำได้{% endif %} (ตัวเลขควรเบิกไม่เปลี่ยนเอง)</span></p>
+  {% endif %}
+  {% else %}<p class="muted">ยังไม่มีข้อมูลการจ่าย</p>{% endif %}
+</section>
+
+<section class="m-sec m-two">
+  <div>
+    <h3>ใบเบิกที่ค้าง</h3>
+    {% if pending %}
+    <table class="mini-table">
+      <thead><tr><th>วันที่ขอ</th><th class="r">ขอ</th><th class="r">ได้แล้ว</th><th class="r">ค้าง</th></tr></thead>
+      <tbody>{% for p in pending %}<tr><td>{{ p['วันที่']|thdate }}</td><td class="r">{{ p['จำนวน']|num }}</td><td class="r">{{ p['ได้แล้ว']|num }}</td><td class="r"><b>{{ p['ค้าง']|num }}</b></td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p class="muted">ไม่มีใบเบิกค้าง</p>{% endif %}
+  </div>
+  <div>
+    <h3>รับเข้าล่าสุด</h3>
+    {% if receipts %}
+    <table class="mini-table">
+      <thead><tr><th>วันที่</th><th class="r">จำนวน ({{ r['หน่วย'] }})</th></tr></thead>
+      <tbody>{% for d in receipts %}<tr><td>{{ d['วันที่']|thdate }}</td><td class="r">{{ d['จำนวน']|num }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% else %}<p class="muted">ไม่เคยเบิกเข้าคลังย่อยนี้</p>{% endif %}
+  </div>
+</section>
+{% if stale %}<p class="muted">แสดงข้อมูลล่าสุดที่มี — ติดต่อ HOSxP ไม่ได้ในขณะนี้</p>{% endif %}
+{% endif %}
