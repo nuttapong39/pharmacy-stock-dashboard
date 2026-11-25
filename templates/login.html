@@ -5,8 +5,9 @@
 {% block body %}
 <main class="login-card">
   <div class="login-hero">
-    <div class="hero-mark">{{ icon('pill') }}</div>
+    <div class="hero-mark hero-logo"><img src="{{ url_for('static', filename='img/logo-192.png') }}" width="64" height="64" alt=""></div>
     <h1>Dashboard คลังยา</h1>
+    {% if hospital_name %}<p class="hero-hospital">{{ hospital_name }}</p>{% endif %}
     <p>ติดตามสต็อกยาแบบเรียลไทม์</p>
     {{ icon('pill', 'hero-bg') }}
   </div>

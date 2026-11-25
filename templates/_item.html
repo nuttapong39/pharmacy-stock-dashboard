@@ -3,12 +3,25 @@
 {% from '_icons.html' import icon %}
 {% set cls = status_class[r['สถานะ']] %}
 <header class="modal-head st-{{ cls }}">
-  <div class="modal-title">
-    <h2 id="item-modal-title">{{ r['ชื่อรายการ'] }}</h2>
-    {% if r['ชื่อสามัญ'] %}<p class="modal-generic">{{ r['ชื่อสามัญ'] }}</p>{% endif %}
-    {% if multi_dept %}<p class="modal-generic">{{ r['คลังย่อย'] }}</p>{% endif %}
+  {# ลายเภสัชจาง ๆ ฝั่งขวา (ตำแหน่งเป็น attribute ของ SVG — CSP ไม่อนุญาต inline style) #}
+  <svg class="modal-pattern" viewBox="0 0 260 130" preserveAspectRatio="xMaxYMid slice" aria-hidden="true" focusable="false">
+    <use href="#i-capsule" x="150" y="-8" width="46" height="46"/>
+    <use href="#i-mortar" x="204" y="28" width="54" height="54"/>
+    <use href="#i-rx" x="118" y="58" width="36" height="36"/>
+    <use href="#i-pill" x="176" y="84" width="40" height="40"/>
+    <use href="#i-capsule" x="232" y="-14" width="30" height="30"/>
+    <use href="#i-df-tablet" x="88" y="2" width="26" height="26"/>
+  </svg>
+  <p class="modal-kicker"><img class="modal-logo" src="{{ url_for('static', filename='img/logo-64.png') }}" width="22" height="22" alt="">
+    <span>{{ [hospital_name, r['คลังย่อย']]|select|join(' · ') or 'รายละเอียดรายการ' }}</span></p>
+  <div class="modal-titlerow">
+    <span class="df-tile" title="รูปแบบยาจากหน่วยนับ: {{ r['หน่วย'] or '–' }}">{{ icon('df-' ~ form) }}</span>
+    <div class="modal-title">
+      <h2 id="item-modal-title">{{ r['ชื่อรายการ'] }}</h2>
+      {% if r['ชื่อสามัญ'] %}<p class="modal-generic">{{ r['ชื่อสามัญ'] }}</p>{% endif %}
+    </div>
+    <span class="badge badge-on-color" title="{{ status_help[r['สถานะ']] }}">{{ icon('st-' ~ cls) }}{{ r['สถานะ'] }}</span>
   </div>
-  <span class="badge st-{{ cls }}" title="{{ status_help[r['สถานะ']] }}">{{ icon('st-' ~ cls) }}{{ r['สถานะ'] }}</span>
   <button type="button" class="modal-close" data-close-modal aria-label="ปิด">✕</button>
 </header>
 
@@ -17,7 +30,7 @@
   <section class="m-hero">
     <div class="m-need">
       <span class="m-label">ควรเบิกเพิ่ม</span>
-      <p class="m-need-n"><strong>{{ e.need|num }}</strong> <span>{{ r['หน่วย'] }}</span></p>
+      <p class="m-need-n"><strong data-countup="{{ e.need|int }}">{{ e.need|num }}</strong> <span>{{ r['หน่วย'] }}</span></p>
       {% if e.packs %}<p class="m-pack">= {{ e.packs|num1 }} {{ e.pack_name }} × {{ e.pack_qty|num }}</p>{% endif %}
     </div>
     <div class="m-cover">
@@ -42,7 +55,11 @@
   </section>
 
   {# D/E/F: โหลดตามหลัง #}
-  <div class="m-loading muted" hx-get="{{ history_url }}" hx-trigger="load" hx-swap="outerHTML">กำลังดึงประวัติจาก HOSxP…</div>
+  <div class="m-skeleton" hx-get="{{ history_url }}" hx-trigger="load" hx-swap="outerHTML" role="status" aria-label="กำลังดึงประวัติจาก HOSxP">
+    <span class="sk-title"></span>
+    <div class="sk-chart">{% for _ in range(10) %}<span class="sk-bar"></span>{% endfor %}</div>
+    <span class="sk-line"></span><span class="sk-line sk-short"></span>
+  </div>
 
   {# G: มูลค่า #}
   <section class="m-sec">

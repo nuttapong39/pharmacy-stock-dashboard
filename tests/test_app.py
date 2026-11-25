@@ -566,3 +566,42 @@ def test_detail_passes_trial_values_on_to_the_history_request(logged, fake):
     fake.fact_rows = [fact_row('ยาตัวอย่าง', left=50, used=400, days=28)]
     html = logged.get(detail_url('ยาตัวอย่าง') + '?cycle=4&reserve=1&overstock=20').get_data(as_text=True)
     assert 'history?cycle=4&amp;reserve=1&amp;overstock=20' in html
+
+
+# ── branding + modal header ──────────────────────────────────────
+def test_topbar_has_the_logo_a_boxed_menu_and_a_favicon(logged, fake):
+    html = logged.get('/').get_data(as_text=True)
+    top = html.split('<header class="topbar">')[1].split('</header>')[0]
+    assert 'img/logo-64.png' in top and '<nav class="user"' in top and 'ออกจากระบบ' in top.split('<nav class="user"')[1]
+    assert 'img/favicon-32.png' in html and 'href="data:,"' not in html
+
+
+def test_login_page_shows_the_logo(client):
+    html = client.get('/login').get_data(as_text=True)
+    assert 'img/logo-192.png' in html
+
+
+def test_detail_header_has_kicker_logo_dosage_icon_pattern_and_countup(logged, fake):
+    fake.fact_rows = [fact_row('ยาฉีด', left=0, used=40, days=28, **{'หน่วย': 'vial'})]
+    html = logged.get(detail_url('ยาฉีด')).get_data(as_text=True)
+    head = html.split('<header class="modal-head')[1].split('</header>')[0]
+    assert 'st-out' in html.split('<header class="modal-head')[1][:40]
+    assert 'img/logo-64.png' in head and 'ห้องจ่ายยา' in head
+    assert '#i-df-injection' in head and 'modal-pattern' in head
+    assert 'data-countup="' in html
+
+
+def test_detail_loading_box_is_a_skeleton_chart(logged, fake):
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=50, used=400, days=28)]
+    html = logged.get(detail_url('ยาตัวอย่าง')).get_data(as_text=True)
+    assert 'class="m-skeleton"' in html and html.count('class="sk-bar"') >= 6
+
+
+def test_detail_history_draws_the_calc_average_line(logged, fake):
+    from datetime import date, timedelta
+    fake.fact_rows = [fact_row('ยาตัวอย่าง', left=50, used=900, days=63)]
+    monday = date.today() - timedelta(days=date.today().weekday())
+    fake.detail_rows = [{'ส่วน': 'week', 'วันที่': monday - timedelta(weeks=i), 'จำนวน': Decimal(q), 'ได้แล้ว': None, 'ค้าง': None}
+                        for i, q in ((2, 200), (1, 100), (0, 50))]
+    html = logged.get(detail_url('ยาตัวอย่าง', '/history')).get_data(as_text=True)
+    assert 'class="wk-avg"' in html and 'y1="50.00"' in html                 # 100/สัปดาห์ จากแท่งสูงสุด 200

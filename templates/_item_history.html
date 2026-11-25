@@ -11,11 +11,12 @@
     {% set h = [b.pct, 1.5]|max if b.qty > 0 else 0.6 %}
     <rect class="wk-bar{% if b.partial %} is-partial{% endif %}" x="{{ loop.index0 * 10 + 1.5 }}" y="{{ '%.2f'|format(100 - h) }}" width="7" height="{{ '%.2f'|format(h) }}"><title>{{ b.start|thdate }}–{{ b.end|thdate }}: {{ b.qty|num }}{% if b.partial %} (ยังไม่ครบสัปดาห์){% endif %}</title></rect>
     {% endfor %}
+    <line class="wk-avg" x1="0" x2="{{ trend.bars|length * 10 }}" y1="{{ '%.2f'|format(100 - trend.avg_pct) }}" y2="{{ '%.2f'|format(100 - trend.avg_pct) }}"><title>ใช้เฉลี่ยที่ใช้คำนวณ {{ trend.calc_avg|num1 }}/สัปดาห์</title></line>
   </svg>
   <ol class="wk-axis">
     {% for b in trend.bars %}<li{% if b.partial %} class="is-partial"{% endif %}><b>{{ b.qty|num }}</b><span>{{ b.start.day }}/{{ b.start.month }}</span></li>{% endfor %}
   </ol>
-  <p class="wk-legend muted">ใช้เฉลี่ยที่ใช้คำนวณ <b>{{ trend.calc_avg|num1 }}</b>/สัปดาห์
+  <p class="wk-legend muted"><i class="wk-avg-key" aria-hidden="true"></i>ใช้เฉลี่ยที่ใช้คำนวณ <b>{{ trend.calc_avg|num1 }}</b>/สัปดาห์
     {% if trend.recent_avg is not none %} · 4 สัปดาห์เต็มล่าสุด <b>{{ trend.recent_avg|num1 }}</b>/สัปดาห์{% endif %}
     · แท่งจาง = สัปดาห์ที่ยังไม่ครบ (สัปดาห์นี้/สัปดาห์แรกของข้อมูล) ไม่นับในค่าเฉลี่ยช่วงหลัง</p>
   {% if trend.warn %}

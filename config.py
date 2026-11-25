@@ -69,6 +69,7 @@ class Settings:
     plan_show_minmax: bool
     admin_logins: tuple                # ผู้ดูแลระบบคนแรก (login ของ officer) — ถอนผ่านหน้าเว็บไม่ได้
     secret_key: str
+    hospital_name: str                 # แสดงคู่กับโลโก้ (modal, หน้า login) — เว้นว่าง = ไม่แสดง
     cache_seconds: int
     app_db_path: Path
     host: str
@@ -124,6 +125,7 @@ def load(env=None, dotenv_path=None):
         plan_show_minmax=_bool(env, 'PLAN_SHOW_MINMAX'),
         admin_logins=tuple(x.strip() for x in _text(env, 'ADMIN_LOGINS').split(',') if x.strip()),
         secret_key=_text(env, 'SECRET_KEY'),
+        hospital_name=_text(env, 'HOSPITAL_NAME'),
         cache_seconds=_int(env, 'CACHE_SECONDS', 300),
         app_db_path=db_path,
         host=_text(env, 'HOST', '127.0.0.1'),

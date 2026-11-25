@@ -81,7 +81,8 @@ def create_app(settings=None, hosxp=None, queries=None):
     @app.context_processor
     def _permission_context():
         login = session.get('login')
-        return {'can_edit_settings': perms.can_edit_settings(login), 'is_admin': perms.is_admin(login)}
+        return {'can_edit_settings': perms.can_edit_settings(login), 'is_admin': perms.is_admin(login),
+                'hospital_name': settings.hospital_name}
 
     def plan_inputs():
         """ค่ามาตรฐาน (บันทึกในแอป) + ค่าทดลองจาก query string → (มาตรฐาน, ที่ใช้, ข้อผิดพลาด, เป็นค่าทดลองไหม)"""
@@ -177,8 +178,8 @@ def create_app(settings=None, hosxp=None, queries=None):
         standard, params, errors, is_trial = plan_inputs()
         row, facts = planned_row(dept, item, params)
         return render_template('_item.html', r=row, e=planning.explain(row, params), params=params, is_trial=is_trial,
+                               form=planning.dosage_form(row[planning.C_UNIT]),
                                status_class=planning.STATUS_CLASS, status_help=planning.STATUS_HELP,
-                               multi_dept=len({f.get(planning.F_DEPT) for f in facts.rows}) > 1,
                                history_url=url_for('partial_item_history', dept=dept, item=item, **request.args))
 
     @app.get('/partials/item/<int:dept>/<int:item>/history')

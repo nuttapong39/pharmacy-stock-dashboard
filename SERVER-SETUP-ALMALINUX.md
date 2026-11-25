@@ -46,7 +46,7 @@ sudo -u stockdash cp .env.example .env && sudo chmod 600 .env && sudo -u stockda
 ต้องตั้ง: `HOSXP_HOST` (IP ของ .119), `HOSXP_DATABASE`, `HOSXP_USERNAME=dash_ro`, `HOSXP_PASSWORD`,
 `SECRET_KEY` (`python3.11 -c "import secrets; print(secrets.token_hex(32))"`), **`TRUST_PROXY=true`** (หลัง nginx)
 และ **`ADMIN_LOGINS`** = login ของ officer ที่เป็นผู้ดูแลระบบคนแรก (คั่นด้วย `,`) — จัดการสิทธิ์ผู้ใช้และแก้ค่ามาตรฐานการวางแผนเบิกได้ที่หน้า "สิทธิ์ผู้ใช้" / "ตั้งค่า" (ADR 0004)
-และ **`DATA_START_DATE=2026-10-16`** = วันที่ห้องจ่ายยาเริ่มบันทึกการจ่ายจริง (ไม่ตั้ง → ใช้เฉลี่ยต่ำกว่าจริงราว 2 เท่า เพราะมีแถวจ่ายเก่าปน · ไม่มีผลเมื่อเก่ากว่า 90 วัน)
+**`HOSPITAL_NAME=โรงพยาบาลเชียงกลาง`** (แสดงคู่กับโลโก้) และ **`DATA_START_DATE=2026-10-16`** = วันที่ห้องจ่ายยาเริ่มบันทึกการจ่ายจริง (ไม่ตั้ง → ใช้เฉลี่ยต่ำกว่าจริงราว 2 เท่า เพราะมีแถวจ่ายเก่าปน · ไม่มีผลเมื่อเก่ากว่า 90 วัน)
 ค่าเริ่มต้นของค่ามาตรฐาน (`PLAN_CYCLE_WEEKS=2`, `PLAN_RESERVE_WEEKS=1`, `PLAN_OVERSTOCK_WEEKS=13`) ปรับในหน้า "ตั้งค่า" ได้ — ค่าที่บันทึกเก็บใน `data/app.sqlite` (รวมไฟล์นี้ในการสำรองข้อมูล)
 
 ## 3. ขอ role อ่านอย่างเดียว (ผู้ดูแลฐานข้อมูลรัน — บน **master** ถ้า slave replicate role มาให้ หรือบน slave ตามนโยบายของ รพ.)

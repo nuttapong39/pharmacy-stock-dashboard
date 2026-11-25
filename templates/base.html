@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"selfRequestsOnly":true}'>
   <title>{% block title %}Dashboard คลังยา{% endblock %}</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -13,15 +13,18 @@
 {% include '_sprite.html' %}
 {% block body %}
   <header class="topbar">
-    {% block topbar_left %}<a class="brand" href="{{ url_for('dashboard') }}">{{ icon('pill') }}<span>Dashboard คลังยา</span></a>{% endblock %}
+    <div class="topbar-left">
+    <span class="brand-logo"><img src="{{ url_for('static', filename='img/logo-64.png') }}" width="36" height="36" alt="{{ hospital_name or 'โลโก้โรงพยาบาล' }}"></span>
+    {% block topbar_left %}<a class="brand" href="{{ url_for('dashboard') }}"><span>Dashboard คลังยา</span></a>{% endblock %}
+    </div>
     {% if user_name %}
-    <div class="user">
+    <nav class="user" aria-label="เมนูหลัก">
       <a class="btn btn-quiet" href="{{ url_for('dashboard') }}">{{ icon('overview') }}<span>Dashboard</span></a>
       <a class="btn btn-quiet" href="{{ url_for('settings_page') }}">{{ icon('cog') }}<span>ตั้งค่า</span></a>
       {% if is_admin %}<a class="btn btn-quiet" href="{{ url_for('permissions_page') }}">{{ icon('users') }}<span>สิทธิ์ผู้ใช้</span></a>{% endif %}
       <span class="user-name">{{ icon('user') }}<span>{{ user_name }}</span></span>
       <form method="post" action="{{ url_for('logout') }}"><button type="submit" class="btn btn-quiet">{{ icon('logout') }}<span>ออกจากระบบ</span></button></form>
-    </div>
+    </nav>
     {% endif %}
   </header>
   <main class="wrap">{% block content %}{% endblock %}</main>

@@ -356,3 +356,21 @@ def test_usage_trend_treats_weeks_before_the_first_data_day_as_partial():
     t = pl.usage_trend(weeks(20, 100, 110, 90, 120, 30), D(100), today=date(2026, 11, 4), first_date=date(2026, 10, 1))
     assert [b['partial'] for b in t['bars']] == [True, False, False, False, False, True]
     assert t['recent_avg'] == D('105')
+
+
+# ── รูปแบบยา (ไอคอนใน header ของ modal) ─────────────────────────
+@pytest.mark.parametrize('unit,form', [
+    ('tablet', 'tablet'), ('Capsule', 'tablet'), ('ampoule', 'injection'), ('vial', 'injection'), ('prefilled syr', 'injection'),
+    ('bottle', 'bottle'), ('jar', 'bottle'), ('ขวด', 'bottle'), ('inhalation', 'inhaler'), ('actuation', 'inhaler'),
+    ('inhaler', 'inhaler'), ('sachet', 'sachet'), ('ซอง', 'sachet'), ('tube', 'tube'), ('หลอด', 'tube'),
+    ('TAB', 'tablet'), ('CAP', 'tablet'), ('BOT', 'bottle'), ('AMP', 'injection'), ('INJ', 'injection'),
+    ('หลอดฉีด', 'injection'), ('ขวดฉีด', 'injection'), ('ม้วน', 'other'), ('กล่อง', 'other'),
+    ('ชิ้น', 'other'), ('', 'other'), (None, 'other')])
+def test_dosage_form_from_unit(unit, form):
+    assert pl.dosage_form(unit) == form
+
+
+def test_usage_trend_reports_where_the_calc_average_sits_on_the_chart():
+    t = pl.usage_trend(weeks(100, 200, 50, 400, 10), D(200), today=date(2026, 10, 28))
+    assert t['avg_pct'] == 50.0                                               # 200 จากแท่งสูงสุด 400
+    assert pl.usage_trend(weeks(10, 20), D(100), today=date(2026, 10, 28))['avg_pct'] == 100.0   # เกินแท่งสูงสุด → ชิดบน

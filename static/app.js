@@ -230,6 +230,23 @@
     modalBody.appendChild(p);
   }
 
+  // ตัวเลขควรเบิกนับขึ้นจาก 0 (~0.6 วินาที) — เซิร์ฟเวอร์ส่งค่าจริงมาแล้ว ถ้าไม่มี JS/ลดการเคลื่อนไหว ก็เห็นค่าจริงทันที
+  function countUp(el) {
+    if (!el || !window.requestAnimationFrame) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var target = parseInt(el.getAttribute('data-countup'), 10);
+    if (!(target > 0)) return;
+    var final = el.textContent, start = null, ms = 600;
+    function step(now) {
+      if (start === null) start = now;
+      var p = Math.min(1, (now - start) / ms), eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = p < 1 ? Math.round(target * eased).toLocaleString('en-US') : final;
+      if (p < 1) window.requestAnimationFrame(step);
+    }
+    el.textContent = '0';
+    window.requestAnimationFrame(step);
+  }
+
   function openItem(el) {
     if (!modal || !window.htmx || typeof modal.showModal !== 'function') return;
     opener = el;
@@ -268,6 +285,7 @@
     document.body.addEventListener('htmx:afterSwap', function (e) {
       if (e.detail && e.detail.target === modalBody) {
         modalBody.removeAttribute('aria-busy');
+        countUp(modalBody.querySelector('[data-countup]'));
         var btn = modalBody.querySelector('.modal-close');
         if (btn) btn.focus();
       }

@@ -3,6 +3,7 @@
 ทำไมไม่อยู่ใน SQL: ผู้ใช้ปรับรอบการเบิก/สัปดาห์สำรอง/เกณฑ์เกินคลังบนหน้าจอ แล้วต้องเห็นผลทันทีโดยไม่ถาม HOSxP ซ้ำ (ADR 0003)
 นิยามคำทั้งหมดอยู่ใน CONTEXT.md — สูตรตามไฟล์ Excel แผนเบิกยา_Dashboard.xlsx ปรับให้เข้ากับยอดค้างเบิก/ยอดติดลบ/ปัดหน่วยบรรจุของระบบ
 """
+import re
 from dataclasses import dataclass, replace
 from datetime import timedelta
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
@@ -336,8 +337,30 @@ def usage_trend(week_rows, per_week, today, first_date=None):
     diff = None
     if recent is not None and per_week > 0:
         diff = int(((recent - per_week) * 100 / per_week).to_integral_value())
-    return {'bars': bars, 'recent_avg': recent, 'calc_avg': per_week, 'diff_pct': diff,
+    avg_pct = min(100.0, float(per_week * 100 / peak)) if peak > 0 else 0.0   # เส้นค่าเฉลี่ยที่ใช้คำนวณบนกราฟ
+    return {'bars': bars, 'recent_avg': recent, 'calc_avg': per_week, 'diff_pct': diff, 'avg_pct': avg_pct,
             'warn': diff is not None and abs(diff) > TREND_WARN_PCT}
+
+
+# รูปแบบยาจากหน่วยนับใน HOSxP → ไอคอนใน header ของ modal (หน่วยที่ไม่รู้จัก = other)
+# จับคู่ที่ "ต้นคำ" ของหน่วย จึงรองรับตัวย่อแบบ HOSxP (TAB, CAP, BOT, AMP, INJ) · ลำดับมีผล: หลอดฉีด ต้องเป็นยาฉีดก่อนถึง หลอด
+DOSAGE_FORMS = (
+    ('tablet', ('tab', 'cap', 'เม็ด', 'แคปซูล')),
+    ('injection', ('amp', 'vial', 'inj', 'prefilled', 'syr', 'หลอดฉีด', 'ขวดฉีด')),
+    ('inhaler', ('inhal', 'actuation', 'mdi')),
+    ('bottle', ('bot', 'jar', 'ขวด', 'กระปุก')),
+    ('sachet', ('sachet', 'sach', 'ซอง')),
+    ('tube', ('tube', 'หลอด')),
+)
+_UNIT_WORDS = re.compile(r'[a-z]+|[\u0e00-\u0e7f]+')
+
+
+def dosage_form(unit):
+    words = _UNIT_WORDS.findall((unit or '').strip().lower())
+    for form, keys in DOSAGE_FORMS:
+        if any(w.startswith(k) for w in words for k in keys):
+            return form
+    return 'other'
 
 
 # ── สรุปสำหรับหน้า Dashboard และ export ────────────────────────────

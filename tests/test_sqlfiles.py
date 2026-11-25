@@ -116,3 +116,8 @@ def test_config_reads_data_start_date():
     assert config.load(env={}).sql_params()['data_start'] is None
     with pytest.raises(ValueError, match='DATA_START_DATE'):
         config.load(env={'DATA_START_DATE': '16/10/2569'})
+
+
+def test_config_reads_hospital_name():
+    assert config.load(env={}).hospital_name == ''
+    assert config.load(env={'HOSPITAL_NAME': ' โรงพยาบาลเชียงกลาง '}).hospital_name == 'โรงพยาบาลเชียงกลาง'
