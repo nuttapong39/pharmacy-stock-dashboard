@@ -13,12 +13,13 @@
 """
 import re
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 BEGIN = '-- params:begin'
 END = '-- params:end'
-_ITEM = re.compile(r'^(?P<lit>NULL|-?\d+(?:\.\d+)?)::(?P<type>[a-z]+)\s+AS\s+(?P<name>[a-z_][a-z0-9_]*)$', re.I)
+_ITEM = re.compile(r"^(?P<lit>NULL|-?\d+(?:\.\d+)?|'\d{4}-\d{2}-\d{2}')::(?P<type>[a-z]+)\s+AS\s+(?P<name>[a-z_][a-z0-9_]*)$", re.I)
 
 
 class SqlFileError(ValueError):
@@ -43,6 +44,8 @@ class SqlQuery:
 def _literal(text):
     if text.upper() == 'NULL':
         return None
+    if text.startswith("'"):                       # '2026-10-16'::date
+        return date.fromisoformat(text.strip("'"))
     return Decimal(text) if '.' in text else int(text)
 
 
@@ -77,7 +80,7 @@ def parse(name, sql):
     for item in items:
         m = _ITEM.match(item)
         if not m:
-            raise SqlFileError(f'{name}: รูปแบบพารามิเตอร์ต้องเป็น  <ตัวเลข|NULL>::<type> AS <ชื่อ>  แต่พบ: {item!r}')
+            raise SqlFileError(f'{name}: รูปแบบพารามิเตอร์ต้องเป็น  <ตัวเลข|NULL|วันที่ YYYY-MM-DD ในเครื่องหมายคำพูดเดี่ยว>::<type> AS <ชื่อ>  แต่พบ: {item!r}')
         pname = m.group('name').lower()
         if pname in defaults:
             raise SqlFileError(f'{name}: พารามิเตอร์ซ้ำ: {pname}')

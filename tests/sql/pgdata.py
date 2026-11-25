@@ -51,6 +51,8 @@ def build_data_sql():
            (11, 1, 9, 1, 0)]                                                    # ไม้ค้ำยัน 1 คู่ วันนี้                                                  # รายการว่างเปล่า ใช้นอกช่วงเท่านั้น
     vals = ','.join(f"({i},{dp},{it},{q},{d(ago)})" for i, dp, it, q, ago in use)
     s.append(f"INSERT INTO stock_opitemrece VALUES {vals};")
+    # ข้อมูลก่อนเริ่มใช้ระบบ: แถวจ่ายจำนวนว่าง (เหมือนข้อมูลจริงปี 2559–2569) — ต้องไม่ถูกนับเป็นวันที่มีข้อมูล
+    s.append(f"INSERT INTO stock_opitemrece VALUES (12,2,1,NULL,{d(300)});")
     # ใบเบิก: 100 = ค้าง (Omeprazole ขอ 500 จ่ายแล้ว 200 → ค้าง 300) · 101 = ปิดแล้ว · 102 = ยกเลิก · 103 = เก่าเกิน 90 วัน
     s.append(f"""INSERT INTO stock_subdraw VALUES
         (100,1,{d(10)},'N','N'),(101,1,{d(10)},'N','Y'),(102,1,{d(10)},'Y','N'),(103,1,{d(120)},'N','N');""")

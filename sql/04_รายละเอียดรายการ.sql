@@ -7,6 +7,7 @@
 --     department_id : คลังย่อย (1 = ห้องจ่ายยา)
 --     item_id       : stock_item.item_id — ดูได้จากคอลัมน์ "รหัสรายการ" ของ 02
 --     days          : ช่วงย้อนหลังของใบเบิกค้าง (ต้องตรงกับ 02)
+--     data_start    : วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (ต้องตรงกับ 02)
 --
 --  ผลลัพธ์ 3 ส่วนในตารางเดียว (คอลัมน์ "ส่วน"):
 --     week    : ยอดจ่ายผู้ป่วยรายสัปดาห์ (เริ่มวันจันทร์) ไม่เกิน 13 สัปดาห์ นับจากสัปดาห์ที่คลังนี้เริ่มบันทึกการจ่าย
@@ -20,7 +21,8 @@ WITH params AS (
     -- params:begin
     SELECT 1::int  AS department_id,   -- ⚙️
            0::int  AS item_id,         -- ⚙️
-           90::int AS days             -- ⚙️
+           90::int AS days,            -- ⚙️
+           NULL::date AS data_start    -- ⚙️ ต้องตรงกับ 02 (.env DATA_START_DATE)
     -- params:end
 ),
 first_use AS (   -- วันที่คลังนี้เริ่มบันทึกการจ่าย (ระบบเริ่ม 16 ต.ค. 2569) — ไม่แสดงสัปดาห์ก่อนหน้านั้น
@@ -28,6 +30,8 @@ first_use AS (   -- วันที่คลังนี้เริ่มบั
     FROM stock_opitemrece o
     CROSS JOIN params p
     WHERE o.department_id = p.department_id
+      AND o.qty IS NOT NULL                                           -- เหมือน data_span ของ 02
+      AND (p.data_start IS NULL OR o.request_date >= p.data_start)
 ),
 weeks AS (
     SELECT generate_series(

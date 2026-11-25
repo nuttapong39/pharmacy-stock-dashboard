@@ -19,7 +19,8 @@ WITH params AS (
     -- params:begin
     SELECT 1::int         AS department_id,     -- ⚙️ NULL = ทุกคลังย่อย
            90::int        AS days,              -- ⚙️
-           1::int         AS drug_type          -- ⚙️ รหัสชนิดรายการที่เป็น "ยา" (stock_item.item_type)
+           1::int         AS drug_type,         -- ⚙️ รหัสชนิดรายการที่เป็น "ยา" (stock_item.item_type)
+           NULL::date     AS data_start         -- ⚙️ วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (NULL = ทุกวันที่มี) — ก่อนวันนี้ไม่นับเป็นยอดใช้
     -- params:end
 ),
 
@@ -84,6 +85,7 @@ dispense AS (
     CROSS JOIN params p
     WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
       AND o.request_date >= current_date - p.days
+      AND (p.data_start IS NULL OR o.request_date >= p.data_start)   -- ก่อนเริ่มใช้ระบบจริงไม่นับเป็นยอดใช้
     GROUP BY 1, 2
 ),
 transfer_out AS (   -- ⏳ รอผล R3-2
@@ -102,6 +104,8 @@ data_span AS (   -- ระบบเพิ่งเริ่มบันทึก
     FROM stock_opitemrece o
     CROSS JOIN params p
     WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
+      AND o.qty IS NOT NULL                                           -- แถวเก่าก่อนเริ่มใช้ระบบ (จำนวนว่าง) ไม่นับ
+      AND (p.data_start IS NULL OR o.request_date >= p.data_start)
     GROUP BY o.department_id, p.days
 ),
 drawn_by_request AS (

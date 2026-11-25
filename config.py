@@ -1,5 +1,6 @@
 """ค่าตั้งของแอป — โหลดจาก .env (python-dotenv) ไม่เก็บความลับในโค้ด"""
 import os
+from datetime import date
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -32,6 +33,17 @@ def _dec(env, key, default):
     return Decimal(raw) if raw else Decimal(default)
 
 
+def _opt_date(env, key):
+    """YYYY-MM-DD (ค.ศ.) · เว้นว่าง/ไม่มี = None"""
+    raw = _text(env, key)
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        raise ValueError(f'{key} ต้องเป็นวันที่แบบ YYYY-MM-DD (ค.ศ.) เช่น 2026-10-16 แต่พบ {raw!r}') from None
+
+
 def _bool(env, key, default=False):
     raw = _text(env, key).lower()
     return default if not raw else raw in ('1', 'true', 'yes', 'on')
@@ -48,6 +60,7 @@ class Settings:
     department_id: 'int | None'
     drug_type: int                     # รหัสชนิดรายการที่เป็น "ยา" — วัสดุที่ไม่เคยรับเข้าคลังย่อยจะถูกซ่อน
     days: int
+    data_start: 'date | None'           # วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ — ก่อนหน้านี้ไม่นับเป็นยอดใช้/วันที่มีข้อมูล
     min_months: Decimal
     max_months: Decimal
     plan_cycle_weeks: Decimal          # ค่าเริ่มต้นของ "ค่ามาตรฐาน" การวางแผนเบิก (หน้าตั้งค่าแก้ทับได้)
@@ -68,6 +81,7 @@ class Settings:
             'department_id': self.department_id,
             'drug_type': self.drug_type,
             'days': self.days,
+            'data_start': self.data_start,
             'min_months': self.min_months,
             'max_months': self.max_months,
         }
@@ -101,6 +115,7 @@ def load(env=None, dotenv_path=None):
         department_id=_opt_int(env, 'DEPARTMENT_ID', 1),
         drug_type=_int(env, 'DRUG_ITEM_TYPE', 1),
         days=_int(env, 'DAYS', 90),
+        data_start=_opt_date(env, 'DATA_START_DATE'),
         min_months=_dec(env, 'MIN_MONTHS', '1'),
         max_months=_dec(env, 'MAX_MONTHS', '3'),
         plan_cycle_weeks=_dec(env, 'PLAN_CYCLE_WEEKS', '2'),

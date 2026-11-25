@@ -7,6 +7,7 @@
 --     department_id : 1 = ห้องจ่ายยา · NULL = ทุกคลังย่อย
 --     days          : ช่วงย้อนหลังของยอดใช้ (90 วัน = ค่าเดียวกับ Avg ใน HOSxP)
 --     min_months / max_months : Min = ใช้เฉลี่ย 1 เดือน, Max = 3 เดือน (ตรงกับ Extra=1 / MaxCode=3)
+--     data_start    : วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (.env DATA_START_DATE) — ไม่มีผลเมื่อเก่ากว่า days วัน
 --     drug_type     : รหัสชนิด "ยา" — วัสดุ (ชนิดอื่น) ที่ไม่เคยรับเข้าคลังย่อยถูกตัดออก (วัสดุที่ไม่ได้ถือสต็อก ใน CONTEXT.md)
 --
 --  ⚠️ ร่างแรก — สมมติฐานที่รอยืนยันด้วย 00_discovery_3.sql:
@@ -30,7 +31,8 @@ WITH params AS (
            90::int      AS days,            -- ⚙️
            1.0::numeric AS min_months,      -- ⚙️
            3.0::numeric AS max_months,      -- ⚙️
-           1::int       AS drug_type        -- ⚙️ รหัสชนิดรายการที่เป็น "ยา" (stock_item.item_type)
+           1::int       AS drug_type,       -- ⚙️ รหัสชนิดรายการที่เป็น "ยา" (stock_item.item_type)
+           NULL::date   AS data_start         -- ⚙️ วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (NULL = ทุกวันที่มี) — ก่อนวันนี้ไม่นับเป็นยอดใช้
     -- params:end
 ),
 
@@ -95,6 +97,7 @@ dispense AS (
     CROSS JOIN params p
     WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
       AND o.request_date >= current_date - p.days
+      AND (p.data_start IS NULL OR o.request_date >= p.data_start)   -- ก่อนเริ่มใช้ระบบจริงไม่นับเป็นยอดใช้
     GROUP BY 1, 2
 ),
 -- จ่ายออก: โอนให้หน่วยงานอื่น — ⏳ รอผล R3-2 (ตอนนี้ว่าง)
@@ -115,6 +118,8 @@ data_span AS (
     FROM stock_opitemrece o
     CROSS JOIN params p
     WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
+      AND o.qty IS NOT NULL                                           -- แถวเก่าก่อนเริ่มใช้ระบบ (จำนวนว่าง) ไม่นับ
+      AND (p.data_start IS NULL OR o.request_date >= p.data_start)
     GROUP BY o.department_id, p.days
 ),
 

@@ -99,3 +99,20 @@ def test_sql_อักขระที่_WIN874_ไม่มีในโค้�
     assert '?' in sqlfiles.parse('x', base + "SELECT 1; -- a · b\n").text
     with pytest.raises(sqlfiles.SqlFileError, match='WIN874|cp874'):
         sqlfiles.parse('x', base + "SELECT 'a · b';\n")
+
+
+def test_date_params_accept_null_or_an_iso_date_literal():
+    sql = "WITH params AS (\n    -- params:begin\n    SELECT NULL::date AS data_start, '2026-10-16'::date AS other\n    -- params:end\n) SELECT 1"
+    from datetime import date
+    q = sqlfiles.parse('x', sql)
+    assert q.defaults == {'data_start': None, 'other': date(2026, 10, 16)}
+    assert '%(data_start)s::date AS data_start' in q.text
+
+
+def test_config_reads_data_start_date():
+    from datetime import date
+    assert config.load(env={}).data_start is None
+    assert config.load(env={'DATA_START_DATE': '2026-10-16'}).data_start == date(2026, 10, 16)
+    assert config.load(env={}).sql_params()['data_start'] is None
+    with pytest.raises(ValueError, match='DATA_START_DATE'):
+        config.load(env={'DATA_START_DATE': '16/10/2569'})

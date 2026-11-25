@@ -236,3 +236,30 @@ def test_detail_query_pending_matches_plan_facts(db):
     for name, r in plan.items():
         rows = run(db, DETAIL, department_id=r['รหัสคลังย่อย'], item_id=r['รหัสรายการ'])
         assert sum(p['ค้าง'] for p in rows if p['ส่วน'] == 'pending') == r['ยอดค้างเบิก'], name
+
+
+# ── วันเริ่มข้อมูล (DATA_START_DATE) ─────────────────────────────
+def test_data_start_limits_the_usage_window_and_the_divisor(db):
+    from datetime import date, timedelta
+    start = date.today() - timedelta(days=39)                                  # 40 วันรวมวันนี้
+    plan = by_name(run(db, PLAN, data_start=start))
+    acy = plan['Acyclovir 400 mg']
+    assert acy['จำนวนวันที่มีข้อมูล'] == 26                                   # จ่ายแรกหลังวันเริ่ม = ORS 25 วันก่อน
+    assert acy['ยอดใช้'] == 300                                                # 399 เมื่อ 50 วันก่อน อยู่ก่อนวันเริ่ม → ไม่นับ
+    assert acy['ยอดคงเหลือ'] == 854                                            # ยอดคงเหลือไม่เกี่ยวกับวันเริ่มข้อมูล
+    stock = by_name(run(db, STOCK, data_start=start))
+    assert stock['Acyclovir 400 mg']['อัตราการใช้ (90 วัน)'] == 300
+
+
+def test_data_start_older_than_days_has_no_effect(db):
+    from datetime import date, timedelta
+    old = date.today() - timedelta(days=400)
+    assert by_name(run(db, PLAN, data_start=old)) == by_name(run(db, PLAN))
+
+
+def test_null_quantity_rows_do_not_start_the_data_span(db):
+    """คลัง 2 มีแถวจ่ายจำนวนว่างเมื่อ 300 วันก่อน (ข้อมูลก่อนเริ่มใช้ระบบ) — ต้องนับวันจากจ่ายจริงครั้งแรก (3 วันก่อน)"""
+    ward = [r for r in run(db, PLAN, department_id=None) if r['คลังย่อย'] == 'กลุ่มงานการพยาบาล']
+    assert ward and all(r['จำนวนวันที่มีข้อมูล'] == 4 for r in ward)
+    weeks = [r for r in run(db, DETAIL, department_id=2, item_id=1) if r['ส่วน'] == 'week']
+    assert 1 <= len(weeks) <= 2
