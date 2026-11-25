@@ -374,3 +374,11 @@ def test_usage_trend_reports_where_the_calc_average_sits_on_the_chart():
     t = pl.usage_trend(weeks(100, 200, 50, 400, 10), D(200), today=date(2026, 10, 28))
     assert t['avg_pct'] == 50.0                                               # 200 จากแท่งสูงสุด 400
     assert pl.usage_trend(weeks(10, 20), D(100), today=date(2026, 10, 28))['avg_pct'] == 100.0   # เกินแท่งสูงสุด → ชิดบน
+
+
+def test_usage_trend_does_not_warn_for_items_used_under_ten_per_week():
+    # ใช้น้อยมาก (เซรุ่ม 2 ขวดใน 6 สัปดาห์): ต่างกัน 100% แต่ไม่มีความหมาย → ไม่เตือน
+    t = pl.usage_trend(weeks(2, 0, 0, 0, 0, 0), D('0.3'), today=date(2026, 11, 4))
+    assert t['diff_pct'] == -100 and t['warn'] is False
+    # ช่วงหลังใช้เกิน 10/สัปดาห์ แม้ค่าเฉลี่ยที่ใช้คำนวณยังต่ำ → ยังเตือน
+    assert pl.usage_trend(weeks(0, 12, 14, 16, 18, 0), D(5), today=date(2026, 11, 4))['warn'] is True

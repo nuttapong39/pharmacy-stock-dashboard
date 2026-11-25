@@ -298,6 +298,7 @@ def plan(facts, params):
 # ── รายละเอียดรายการ (modal) ─────────────────────────────────────
 TREND_RECENT_WEEKS = 4          # ใช้เฉลี่ยช่วงหลัง = 4 สัปดาห์เต็มล่าสุด
 TREND_WARN_PCT = 30             # ต่างจากใช้เฉลี่ย/สัปดาห์ที่ใช้คำนวณเกินนี้ → เตือน (ไม่เปลี่ยนตัวเลขควรเบิก)
+TREND_WARN_MIN = Decimal(10)    # เตือนเฉพาะรายการที่ใช้ ≥ 10 หน่วย/สัปดาห์ (ค่าเฉลี่ยใดค่าหนึ่ง) — ยาใช้น้อยมาก % แกว่งแรงโดยไม่มีความหมาย
 
 
 def explain(row, params):
@@ -339,7 +340,8 @@ def usage_trend(week_rows, per_week, today, first_date=None):
         diff = int(((recent - per_week) * 100 / per_week).to_integral_value())
     avg_pct = min(100.0, float(per_week * 100 / peak)) if peak > 0 else 0.0   # เส้นค่าเฉลี่ยที่ใช้คำนวณบนกราฟ
     return {'bars': bars, 'recent_avg': recent, 'calc_avg': per_week, 'diff_pct': diff, 'avg_pct': avg_pct,
-            'warn': diff is not None and abs(diff) > TREND_WARN_PCT}
+            'warn': (diff is not None and abs(diff) > TREND_WARN_PCT
+                     and max(recent, per_week) >= TREND_WARN_MIN)}
 
 
 # รูปแบบยาจากหน่วยนับใน HOSxP → ไอคอนใน header ของ modal (หน่วยที่ไม่รู้จัก = other)
