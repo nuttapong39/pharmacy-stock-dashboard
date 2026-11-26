@@ -1,11 +1,12 @@
 {% extends 'base.html' %}
 {% from '_icons.html' import icon %}
-{% block topbar_left %}<span class="topbar-note">ระบบติดตามสต็อกยา · HOSxP</span>{% endblock %}
 {% block content %}
 {# 1) จุดเด่นของหน้า: รอบนี้ต้องเบิกกี่รายการ มูลค่าเท่าไร + ปุ่ม Excel (อัปเดตผ่าน hx-swap-oob ของ partial) #}
 <div id="focus">{% include '_focus.html' %}</div>
 
-{# 2) ค่าที่ใช้คำนวณ (ค่าทดลอง): พับเก็บเป็นบรรทัดเดียว กด "ปรับ" แล้วขยาย — แก้แล้วคำนวณใหม่ทันที ไม่บันทึก #}
+{# 2) แถวชิปเดียว: ค่าที่ใช้คำนวณ (ค่าทดลอง — กด "ปรับค่า" แล้วขยาย แก้แล้วคำนวณใหม่ทันที ไม่บันทึก) + ข้อควรตรวจ
+      ชิปที่เปิดอยู่ขยายเต็มความกว้างลงไปแถวล่าง #}
+<div class="subbar">
 <details class="params{% if is_trial %} is-trial{% endif %}" id="params-box">
   <summary>
     <span class="params-ic">{{ icon('cog') }}</span>
@@ -35,6 +36,8 @@
     </div>
   </form>
 </details>
+<div id="checks">{% include '_checks.html' %}</div>
+</div>
 
 {# 3) รายละเอียดแยกตามงาน: ต้องเบิก (เริ่มต้น) → ทุกรายการ → ยอดคงเหลือ → สรุปมูลค่า #}
 <nav class="tabs" role="tablist" aria-label="เมนู">

@@ -100,7 +100,7 @@ def test_headline_number_and_export_button_come_first(logged, fake):
     assert html.index('รอบนี้ต้องเบิก') < html.index('id="export-link"') < html.index('id="plan-params"') < html.index('id="live"')
     focus = html.split('id="focus"')[1].split('id="params-box"')[0]
     assert re.search(r'focus-n">3</span>', focus)                              # หมดของ · วิกฤตมาก · ควรเบิกนะ
-    assert 'มูลค่าประมาณ' in focus and 'หมดหรือพอใช้ไม่ถึง 1 สัปดาห์' in focus
+    assert 'มูลค่าประมาณ' in focus and 'หมด / พอใช้ไม่ถึง 1 สัปดาห์' in focus and 'เบิกก่อน' in focus
 
 
 def cards(html):
@@ -452,10 +452,37 @@ def test_app_only_ever_sends_select_to_hosxp(logged, fake):
 
 
 # ── ส่วนเสริมของ UI ──────────────────────────────────────────────
-def test_need_tab_shows_how_each_number_is_calculated(logged, fake):
+def test_need_card_is_short_and_the_formula_stays_in_the_print_table(logged, fake):
     fake.fact_rows = [fact_row('ยาตัวอย่าง', left=100, used=400, days=28, pending=20)]            # เป้าหมาย 300
-    need = cards(logged.get('/').get_data(as_text=True))
-    assert 'เป้าหมาย 300 − คงเหลือ 100 − ค้างเบิก 20' in need and '>180<' in need
+    html = logged.get('/').get_data(as_text=True)
+    assert '>180<' in cards(html) and 'เป้าหมาย 300 − คงเหลือ' not in cards(html)               # ที่มาของตัวเลขดูใน modal
+    assert 'เป้าหมาย 300 − คงเหลือ 100 − ค้างเบิก 20' in html.split('id="need-table"')[1]
+
+
+def test_need_card_shows_notes_as_tags_and_unknown_price_once(logged, fake):
+    fake.fact_rows = [fact_row('ติดลบไม่มีราคา', left=-5, used=400, days=28, price=None)]
+    card = cards(logged.get('/').get_data(as_text=True))
+    assert '<li class="tag tag-warn" title="ยอดติดลบ (อาจจ่ายก่อนรับเข้าระบบ)">ยอดติดลบ</li>' in card
+    assert card.count('ไม่ทราบราคา') == 1 and 'มูลค่า – บาท' not in card
+
+
+def test_summary_box_shows_urgent_stock_and_excess_numbers(logged, fake):
+    fake.fact_rows = status_facts()
+    focus = logged.get('/').get_data(as_text=True).split('class="focus-stats"')[1].split('</ul>')[0]
+    for label in ('หมด / พอใช้ไม่ถึง 1 สัปดาห์', 'มูลค่าคงคลังรวม (บาท)', 'มูลค่าส่วนเกินคลัง (บาท)'):
+        assert label in focus
+
+
+def test_checks_chip_sits_next_to_params_and_is_refreshed_by_the_partial(logged, fake):
+    fake.fact_rows = [fact_row('ไม่มีราคา', left=0, used=400, days=28, price=None)]
+    page = logged.get('/').get_data(as_text=True)
+    assert page.index('id="params-box"') < page.index('<div id="checks">') < page.index('class="tabs"')
+    assert '<div id="checks" hx-swap-oob="innerHTML">' in logged.get('/partials/live').get_data(as_text=True)
+
+
+def test_topbar_shows_the_hospital_name_under_the_app_name(logged):
+    html = logged.get('/').get_data(as_text=True)
+    assert '<strong>Dashboard คลังยา</strong>' in html
 
 
 def test_tab_badge_counts_items_to_restock_and_is_updated_by_the_partial(logged, fake):

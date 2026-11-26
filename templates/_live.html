@@ -5,7 +5,7 @@
   <ul class="bars">
     {% for b in rows %}
     <li class="bar-row">
-      <span class="bar-label">{{ b.label }}</span>
+      <span class="bar-label" title="{{ b.label }}">{{ b.label }}</span>
       <svg class="bar-svg" viewBox="0 0 100 8" preserveAspectRatio="none" role="presentation" aria-hidden="true">
         <rect class="bar-track" x="0" y="0" width="100" height="8" rx="2"/>
         <rect class="{{ b.cls }}" x="0" y="0" width="{{ b.pct }}" height="8" rx="2"/>
@@ -22,6 +22,7 @@
 {% if r['รหัสรายการ'] is not none and r['รหัสคลังย่อย'] is not none %} data-item="{{ url_for('partial_item', dept=r['รหัสคลังย่อย'], item=r['รหัสรายการ']) }}" tabindex="0"{% if not row %} role="button"{% endif %} aria-haspopup="dialog" aria-label="ดูรายละเอียด {{ r['ชื่อรายการ'] }}"{% endif %}
 {%- endmacro %}
 {% if oob %}<div id="focus" hx-swap-oob="innerHTML">{% include '_focus.html' %}</div>
+<div id="checks" hx-swap-oob="innerHTML">{% include '_checks.html' %}</div>
 {% if not error %}<span id="tab-need-count" class="tab-count" hx-swap-oob="true">{{ summary.need_items if summary.need_items else '' }}</span>{% endif %}{% endif %}
 {% if not error %}
 
@@ -60,11 +61,13 @@
             <div><dt>ค้างเบิก</dt><dd>{{ r['ยอดค้างเบิก']|num }}</dd></div>
             <div><dt>พอใช้ (สัปดาห์)</dt><dd>{{ r['พอใช้ (สัปดาห์)']|num(1) }}</dd></div>
           </dl>
-          <p class="card-foot">
-            <span class="how">เป้าหมาย {{ r['เป้าหมายคงคลัง']|num }} − คงเหลือ {{ r['ยอดคงเหลือ']|num }} − ค้างเบิก {{ r['ยอดค้างเบิก']|num }}</span>
-            <span class="card-value">มูลค่า {{ r['มูลค่าเบิก']|num if r['ราคา/หน่วย'] is not none else '–' }} บาท</span>
-            {% if r['หมายเหตุ'] %}<span class="card-note">{{ r['หมายเหตุ'] }}</span>{% endif %}
-          </p>
+          {# ที่มาของตัวเลข (เป้าหมาย − คงเหลือ − ค้างเบิก) ดูได้ใน modal · หมายเหตุเป็นป้ายสั้น ชี้ดูข้อความเต็ม #}
+          <footer class="card-foot">
+            {% if r['ราคา/หน่วย'] is not none %}<span class="card-value">มูลค่า <b>{{ r['มูลค่าเบิก']|num }}</b> บาท</span>
+            {% else %}<span class="card-value is-unknown">ไม่ทราบราคา</span>{% endif %}
+            {% set notes = (r['หมายเหตุ'] or '').split(' | ')|reject('equalto', '')|reject('equalto', 'ไม่ทราบราคา')|list %}
+            {% if notes %}<ul class="card-tags">{% for n in notes %}<li class="tag{% if n.startswith('ยอดติดลบ') or n.startswith('ไม่มียอด') %} tag-warn{% endif %}" title="{{ n }}">{{ n.split(' (')[0] }}</li>{% endfor %}</ul>{% endif %}
+          </footer>
         </article>
       {% endfor %}
       </div>
@@ -210,6 +213,12 @@
       <div class="kpi">{{ icon('plan') }}<div><span class="kpi-v">{{ summary.total_items|num }}</span><span class="kpi-l">รายการทั้งหมด</span></div></div>
     </div>
 
+    <div class="charts">
+      <section class="chart"><h3 class="sub-title">จำนวนรายการตามสถานะ</h3>{{ bars(charts.status_count) }}</section>
+      <section class="chart"><h3 class="sub-title">มูลค่าเบิกสูงสุด (บาท)</h3>{{ bars(charts.top_value, 'ไม่มีรายการที่ต้องเบิกและทราบราคา') }}</section>
+      <section class="chart"><h3 class="sub-title">มูลค่าคงคลังตามสถานะ (บาท)</h3>{{ bars(charts.status_value) }}</section>
+    </div>
+
     <div class="sumgrid">
       <div>
         <h3 class="sub-title">สรุปตามสถานะ</h3>
@@ -254,11 +263,11 @@
         <h3 class="sub-title">รายการวิกฤต <span class="muted">พอใช้น้อยที่สุดก่อน · {{ summary.critical|length }} จาก {{ summary.critical_total|num }} รายการ</span></h3>
         {% if summary.critical %}
         <div class="minwrap"><table class="mini">
-          <thead><tr><th>#</th><th>ชื่อรายการ</th><th class="r">คงเหลือ</th><th class="r">พอใช้ (สัปดาห์)</th><th class="r">ควรเบิกเพิ่ม</th><th>หน่วย</th></tr></thead>
+          <thead><tr><th>#</th><th>ชื่อรายการ</th><th class="r">คงเหลือ</th><th class="r">พอใช้ (สัปดาห์)</th><th class="r">ควรเบิกเพิ่ม</th></tr></thead>
           <tbody>
           {% for r in summary.critical %}
             <tr><td>{{ loop.index }}</td><td class="wrap-text">{{ r['ชื่อรายการ'] }}</td><td class="r">{{ r['ยอดคงเหลือ']|num }}</td>
-                <td class="r">{{ r['พอใช้ (สัปดาห์)']|num(1) }}</td><td class="r strong">{{ r['ควรเบิกเพิ่ม']|num }}</td><td>{{ r['หน่วย'] }}</td></tr>
+                <td class="r">{{ r['พอใช้ (สัปดาห์)']|num(1) }}</td><td class="r"><b>{{ r['ควรเบิกเพิ่ม']|num }}</b> <small class="muted">{{ r['หน่วย'] }}</small></td></tr>
           {% endfor %}
           </tbody>
         </table></div>
@@ -268,24 +277,18 @@
         <h3 class="sub-title">{{ summary.top_value|length }} รายการมูลค่าเบิกสูงสุด</h3>
         {% if summary.top_value %}
         <div class="minwrap"><table class="mini">
-          <thead><tr><th>#</th><th>ชื่อรายการ</th><th class="r">ควรเบิกเพิ่ม</th><th class="r">พอใช้ (สัปดาห์)</th><th>สถานะ</th><th class="r">มูลค่าเบิก (บาท)</th></tr></thead>
+          <thead><tr><th>#</th><th>ชื่อรายการ</th><th class="r">ควรเบิกเพิ่ม</th><th>สถานะ</th><th class="r">มูลค่าเบิก (บาท)</th></tr></thead>
           <tbody>
           {% for r in summary.top_value %}
             {% set cls = status_class[r['สถานะ']] %}
-            <tr><td>{{ loop.index }}</td><td class="wrap-text">{{ r['ชื่อรายการ'] }}</td><td class="r">{{ r['ควรเบิกเพิ่ม']|num }}</td>
-                <td class="r">{{ r['พอใช้ (สัปดาห์)']|num(1) }}</td><td><span class="badge st-{{ cls }}">{{ r['สถานะ'] }}</span></td>
+            <tr><td>{{ loop.index }}</td><td class="wrap-text">{{ r['ชื่อรายการ'] }}</td><td class="r">{{ r['ควรเบิกเพิ่ม']|num }} <small class="muted">{{ r['หน่วย'] }}</small></td>
+                <td><span class="badge st-{{ cls }}">{{ r['สถานะ'] }}</span></td>
                 <td class="r strong">{{ r['มูลค่าเบิก']|num }}</td></tr>
           {% endfor %}
           </tbody>
         </table></div>
         {% else %}<p class="muted">ไม่มีรายการที่ต้องเบิกและทราบราคา</p>{% endif %}
       </div>
-    </div>
-
-    <div class="charts">
-      <section class="chart"><h3 class="sub-title">จำนวนรายการตามสถานะ</h3>{{ bars(charts.status_count) }}</section>
-      <section class="chart"><h3 class="sub-title">มูลค่าเบิกสูงสุด (บาท)</h3>{{ bars(charts.top_value, 'ไม่มีรายการที่ต้องเบิกและทราบราคา') }}</section>
-      <section class="chart"><h3 class="sub-title">มูลค่าคงคลังตามสถานะ (บาท)</h3>{{ bars(charts.status_value) }}</section>
     </div>
 
     <h2 class="sec-title">หมายเหตุ</h2>

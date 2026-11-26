@@ -15,11 +15,12 @@
   <header class="topbar">
     <div class="topbar-left">
     <span class="brand-logo"><img src="{{ url_for('static', filename='img/logo-64.png') }}" width="36" height="36" alt="{{ hospital_name or 'โลโก้โรงพยาบาล' }}"></span>
-    {% block topbar_left %}<a class="brand" href="{{ url_for('dashboard') }}"><span>Dashboard คลังยา</span></a>{% endblock %}
+    {% block topbar_left %}<a class="brand" href="{{ url_for('dashboard') }}"><strong>Dashboard คลังยา</strong>
+      <small>{{ hospital_name or 'ระบบติดตามสต็อกยา · HOSxP' }}</small></a>{% endblock %}
     </div>
     {% if user_name %}
     <nav class="user" aria-label="เมนูหลัก">
-      <a class="btn btn-quiet" href="{{ url_for('dashboard') }}">{{ icon('overview') }}<span>Dashboard</span></a>
+      <a class="btn btn-quiet nav-home" href="{{ url_for('dashboard') }}">{{ icon('overview') }}<span>Dashboard</span></a>
       <a class="btn btn-quiet" href="{{ url_for('settings_page') }}">{{ icon('cog') }}<span>ตั้งค่า</span></a>
       {% if is_admin %}<a class="btn btn-quiet" href="{{ url_for('permissions_page') }}">{{ icon('users') }}<span>สิทธิ์ผู้ใช้</span></a>{% endif %}
       <span class="user-name">{{ icon('user') }}<span>{{ user_name }}</span></span>
