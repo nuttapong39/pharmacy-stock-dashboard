@@ -43,7 +43,8 @@ CREATE TABLE stock_manual_head (
     stock_manual_id integer PRIMARY KEY,
     department_id   integer,
     draw_date       date,
-    approve         char(1)
+    approve         char(1),
+    stock_manual_reason_id integer      -- 3 = จ่ายให้กับผู้ป่วย (นับเป็นยอดใช้) · 4 = ปรับยอด/คืนยา (ไม่นับ)
 );
 
 CREATE TABLE stock_manual_item (

@@ -10,7 +10,7 @@
 --     data_start    : วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (ต้องตรงกับ 02)
 --
 --  ผลลัพธ์ 3 ส่วนในตารางเดียว (คอลัมน์ "ส่วน"):
---     week    : ยอดจ่ายผู้ป่วยรายสัปดาห์ (เริ่มวันจันทร์) ไม่เกิน 13 สัปดาห์ นับจากสัปดาห์ที่คลังนี้เริ่มบันทึกการจ่าย
+--     week    : ยอดใช้รายสัปดาห์ (จ่ายผู้ป่วย + ตัดจ่ายด้วยมือ เหตุผล 3 - นิยามเดียวกับ usage ของ 01/02) (เริ่มวันจันทร์) ไม่เกิน 13 สัปดาห์ นับจากสัปดาห์ที่คลังนี้เริ่มบันทึกการจ่าย
 --               สัปดาห์ที่ไม่มีการจ่ายแสดงเป็น 0 · สัปดาห์ปัจจุบันยังไม่ครบ
 --     pending : ใบเบิกที่ยังค้าง (นิยามเดียวกับ CTE pending ของ 01/02 — ถ้าแก้ต้องแก้ทุกไฟล์)
 --     receipt : เบิกเข้าคลังย่อย 3 ครั้งล่าสุด (ไม่นับใบที่ยกเลิก)
@@ -41,13 +41,24 @@ weeks AS (
                interval '1 week')::date AS week_start
     FROM first_use f
 ),
+used AS (
+    SELECT o.request_date AS day, o.qty
+    FROM stock_opitemrece o
+    CROSS JOIN params p
+    WHERE o.department_id = p.department_id AND o.item_id = p.item_id
+    UNION ALL
+    SELECT h.draw_date, mi.item_qty
+    FROM stock_manual_item mi
+    JOIN stock_manual_head h ON h.stock_manual_id = mi.stock_manual_id
+    CROSS JOIN params p
+    WHERE h.department_id = p.department_id AND mi.item_id = p.item_id
+      AND h.approve = 'Y' AND h.stock_manual_reason_id = 3
+),
 weekly AS (
-    SELECT 'week'::text AS part, w.week_start AS day, COALESCE(sum(o.qty), 0)::numeric AS qty,
+    SELECT 'week'::text AS part, w.week_start AS day, COALESCE(sum(u.qty), 0)::numeric AS qty,
            NULL::numeric AS got, NULL::numeric AS remain
     FROM weeks w
-    CROSS JOIN params p
-    LEFT JOIN stock_opitemrece o ON o.department_id = p.department_id AND o.item_id = p.item_id
-                                AND o.request_date >= w.week_start AND o.request_date < w.week_start + 7
+    LEFT JOIN used u ON u.day >= w.week_start AND u.day < w.week_start + 7
     GROUP BY w.week_start
 ),
 drawn_by_request AS (

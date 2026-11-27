@@ -104,4 +104,4 @@ def test_the_app_changed_nothing_in_hosxp(client, db):
     client.get('/export/plan.xlsx')
     assert h.fetch('SELECT count(*) AS n FROM stock_item')[0]['n'] == 9
     assert h.fetch('SELECT count(*) AS n FROM officer')[0]['n'] == 3
-    assert h.fetch('SELECT count(*) AS n FROM stock_manual_item')[0]['n'] == 10
+    assert h.fetch('SELECT count(*) AS n FROM stock_manual_item')[0]['n'] == 12

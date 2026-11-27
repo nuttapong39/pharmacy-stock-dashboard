@@ -11,7 +11,7 @@ def build_data_sql():
        9 ไม้ค้ำยัน = วัสดุ (ชนิด 4 ไม่มีชื่อ) จ่าย 1 คู่ ไม่เคยรับเข้า → วัสดุที่ไม่ได้ถือสต็อก (ซ่อน)
        ORS = วัสดุที่ถือสต็อกจริง (มีใบ manual) → ต้องแสดง · 8 = ยาที่ไม่เคยรับเข้า → ต้องแสดง (ยาไม่ถูกซ่อน)"""
     s = []
-    s.append("INSERT INTO stock_department VALUES (1,'ห้องจ่ายยา'),(2,'กลุ่มงานการพยาบาล');")
+    s.append("INSERT INTO stock_department VALUES (1,'ห้องจ่ายยา'),(2,'กลุ่มงานการพยาบาล'),(3,'คลังทดสอบใบ manual');")
     s.append("INSERT INTO stock_item_type VALUES (1,'เวชภัณฑ์ยา'),(2,'วัสดุการแพทย์ทั่วไป');")
     s.append("""INSERT INTO stock_item VALUES
         (1,'Acyclovir 400 mg','tablet',1,1,NULL),
@@ -30,7 +30,7 @@ def build_data_sql():
     #   doc 1 = ห้องจ่ายยา (ใช้) · doc 2 = คลัง 2 · doc 3 = ใบเก่ากว่าของห้องจ่ายยา (ต้องถูกแทนที่ด้วยใบ 1)
     #   doc 4 = ห้องจ่ายยาแต่ยังไม่อนุมัติ (ต้องไม่นับ)
     s.append(f"""INSERT INTO stock_manual_head VALUES
-        (1,1,{d(95)},'Y'),(2,2,{d(95)},'Y'),(3,1,{d(200)},'Y'),(4,1,{d(60)},'N');""")
+        (1,1,{d(95)},'Y',3),(2,2,{d(95)},'Y',3),(3,1,{d(200)},'Y',3),(4,1,{d(60)},'N',3);""")
     # (item_id, ยอดหลังตัดจ่าย, ราคา/หน่วย) — ยอดคำนวณให้ได้ Acyclovir 854 · Ceftriaxone 172 · Para 0 · Omeprazole 500 · ORS 110 · เซรุ่ม 9
     base = [(1, 1553, 1.6), (2, 1170, 3.0), (3, 250, 1.0), (4, 900, 2.0), (5, 410, 0.5), (6, 9, 5000), (7, 0, 1.0)]
     rows = [(i, 1, it, b, p) for i, (it, b, p) in enumerate(base, start=1)]
@@ -71,4 +71,15 @@ def build_data_sql():
     s.append(f"INSERT INTO stock_draw (stock_draw_id, department_id, stock_draw_date, draw_cancel) VALUES (40,1,{d(100)},'N');")
     s.append("INSERT INTO stock_draw_item (stock_draw_item_id, stock_draw_id, item_id, draw_qty, stock_subdraw_list_id) "
              "VALUES (3,40,1,999,NULL);")
+    # คลัง 3 - ใบตัดจ่ายด้วยมือ (เทียบ export HOSxP 27 พ.ย. 2569):
+    #   doc 5 = เหตุผล 3 (จ่ายให้กับผู้ป่วย) 30 วันก่อน: Acyclovir ก่อนตัด 230 ตัด 30 เหลือ 200 -> 30 นับเป็นยอดใช้
+    #   doc 6 = เหตุผล 4 (ปรับยอด/คืนยา) วันเดียวกัน: Ceftriaxone ก่อนตัด 300 ตัด 100 เหลือ 200 -> ไม่นับเป็นยอดใช้
+    #   วันเดียวกับใบ: จ่ายผู้ป่วย 20 + เบิกเข้า 50 ต้องถูกนับ (ตารางจ่ายไม่มีเวลา HOSxP นับต่อจากเวลาทำใบ)
+    #   หลังจากนั้นจ่ายอีก 10 -> Acyclovir คงเหลือ 200 + 50 - 20 - 10 = 220 · ยอดใช้ 20 + 10 + 30 = 60
+    s.append(f"INSERT INTO stock_manual_head VALUES (5,3,{d(30)},'Y',3),(6,3,{d(30)},'Y',4);")
+    s.append("INSERT INTO stock_manual_item VALUES (50,5,1,30,230,200,1.6),(60,6,2,100,300,200,3.0);")
+    s.append(f"INSERT INTO stock_opitemrece VALUES (13,3,1,20,{d(30)}),(14,3,1,10,{d(5)});")
+    s.append(f"INSERT INTO stock_draw (stock_draw_id, department_id, stock_draw_date, draw_cancel) VALUES (50,3,{d(30)},'N');")
+    s.append("INSERT INTO stock_draw_item (stock_draw_item_id, stock_draw_id, item_id, draw_qty, stock_subdraw_list_id) "
+             "VALUES (5,50,1,50,NULL);")
     return '\n'.join(s)

@@ -122,7 +122,7 @@ def test_department_null_lists_every_department_on_separate_rows(db):
     """NULL = ทุกคลังย่อย แต่ยอดนับ "ต่อรายการ ต่อคลังย่อย" (CONTEXT.md) จึงแยกบรรทัดต่อคลัง ไม่รวมข้ามคลัง"""
     acy = [r for r in run(db, PLAN, department_id=None) if r['ชื่อรายการ'] == 'Acyclovir 400 mg']
     by_dept = {r['คลังย่อย']: r for r in acy}
-    assert set(by_dept) == {'ห้องจ่ายยา', 'กลุ่มงานการพยาบาล'}
+    assert set(by_dept) == {'ห้องจ่ายยา', 'กลุ่มงานการพยาบาล', 'คลังทดสอบใบ manual'}
     assert by_dept['ห้องจ่ายยา']['ยอดคงเหลือ'] == 854 and by_dept['ห้องจ่ายยา']['ยอดใช้'] == 699
     assert by_dept['กลุ่มงานการพยาบาล']['ยอดคงเหลือ'] == 777
     assert by_dept['กลุ่มงานการพยาบาล']['ยอดใช้'] == 5000
@@ -263,3 +263,27 @@ def test_null_quantity_rows_do_not_start_the_data_span(db):
     assert ward and all(r['จำนวนวันที่มีข้อมูล'] == 4 for r in ward)
     weeks = [r for r in run(db, DETAIL, department_id=2, item_id=1) if r['ส่วน'] == 'week']
     assert 1 <= len(weeks) <= 2
+
+
+# ── ใบตัดจ่ายด้วยมือ (คลัง 3) — ให้ยอดคงเหลือตรงกับ HOSxP ──────────────────
+def dept3(db, name):
+    return {r['ชื่อรายการ']: r for r in run(db, name, department_id=3)}
+
+
+def test_movements_on_the_manual_document_day_are_counted(db):
+    """ตารางจ่ายมีแต่วันที่ ไม่มีเวลา → นับทั้งวันของวันที่ทำใบ (เดิมทิ้งทั้งวัน ทำให้ยอดสูงเกินเท่ายอดจ่ายหลังเวลาทำใบ)"""
+    assert dept3(db, PLAN)['Acyclovir 400 mg']['ยอดคงเหลือ'] == 220      # 200 + เบิกเข้า 50 − จ่าย 20 (วันเดียวกับใบ) − 10
+    assert dept3(db, STOCK)['Acyclovir 400 mg']['ยอดคงเหลือ'] == 220
+
+
+def test_manual_cut_for_patients_counts_as_usage_but_adjustment_does_not(db):
+    plan = dept3(db, PLAN)
+    assert plan['Acyclovir 400 mg']['ยอดใช้'] == 60                     # จ่าย 20 + 10 + ตัดจ่ายด้วยมือเหตุผล 3 อีก 30
+    assert plan['Ceftriaxone 1G']['ยอดใช้'] == 0                        # เหตุผล 4 (ปรับยอด/คืนยา) ลดยอดแต่ไม่ใช่การใช้
+    assert plan['Ceftriaxone 1G']['ยอดคงเหลือ'] == 200
+    assert dept3(db, STOCK)['Acyclovir 400 mg']['อัตราการใช้ (90 วัน)'] == 60
+
+
+def test_detail_weeks_include_manual_cuts_for_patients(db):
+    rows = run(db, DETAIL, department_id=3, item_id=1)
+    assert sum(r['จำนวน'] for r in rows if r['ส่วน'] == 'week') == 60    # ผลรวมรายสัปดาห์ = ยอดใช้บนการ์ด
