@@ -2,7 +2,7 @@
 import appdb
 import pytest
 
-from helpers import ORIGIN, login
+from helpers import ORIGIN, login, stock_row, xlsx_bytes
 
 
 def as_user(app, user, password):
@@ -195,16 +195,13 @@ def test_settings_page_warns_when_overstock_is_below_the_planning_horizon(app, a
 
 
 # ── สวิตช์หน้าเทียบยอดกับ HOSxP ─────────────────────────────────
-def export_file():
+def upload(client, data, name='export.xlsx', headers=ORIGIN):
     import io
-    import openpyxl
-    wb = openpyxl.Workbook()
-    wb.active.append(['ชื่อรายการ', 'หน่วย', 'ชนิด', 'ยอดรับ', 'ยอดคงเหลือ', 'มูลค่า', 'อัตราการใช้'])
-    wb.active.append(['Acyclovir 400 mg', 'tablet', 'เวชภัณฑ์ยา', 1553, 800, 1280, 699])   # Dashboard (fake) = 854
-    buf = io.BytesIO()
-    wb.save(buf)
-    buf.seek(0)
-    return buf
+    return client.post('/compare', data={'file': (io.BytesIO(data), name)}, headers=headers,
+                       content_type='multipart/form-data')
+
+
+ACY_EXPORT = xlsx_bytes([[1, 'Acyclovir 400 mg', 'tablet', 'เวชภัณฑ์ยา', 1553, 800, 1280, 699]])   # Dashboard (fake) = 854
 
 
 def test_compare_page_is_off_by_default(viewer):
@@ -230,17 +227,29 @@ def test_a_plain_officer_cannot_flip_the_switch(app, viewer):
 
 def test_any_logged_in_user_can_upload_an_export_when_on(app, admin, viewer):
     admin.post('/settings', data=form(compare_page='1'), headers=ORIGIN)
-    r = viewer.post('/compare', data={'file': (export_file(), 'export.xlsx')}, headers=ORIGIN,
-                    content_type='multipart/form-data')
+    r = upload(viewer, ACY_EXPORT)
     html = r.get_data(as_text=True)
     assert r.status_code == 200 and 'Acyclovir 400 mg' in html and 'ตรงเป๊ะ 0 / 1' in html
+    assert 'มูลค่ารวม' in html and 'ยอดใช้ตรงกัน' not in html
+
+
+def test_unit_is_not_repeated_when_the_name_already_has_it(app, admin, viewer, fake):
+    admin.post('/settings', data=form(compare_page='1'), headers=ORIGIN)
+    fake.stock_rows = [stock_row('Syringe Disp. 10mL. ; 100 ชิ้น', **{'ยอดคงเหลือ': 1, 'หน่วย': 'ชิ้น'})]
+    data = xlsx_bytes([[1, 'Syringe Disp. 10mL. ; 100 ชิ้น', 'ชิ้น', 'วัสดุ', 280, 280, 588, 0]])
+    assert '100 ชิ้น <small' not in upload(viewer, data).get_data(as_text=True)
 
 
 def test_bad_upload_shows_an_error_and_cross_site_post_is_refused(app, admin, viewer):
     admin.post('/settings', data=form(compare_page='1'), headers=ORIGIN)
-    r = viewer.post('/compare', data={'file': (__import__('io').BytesIO(b'x'), 'export.csv')}, headers=ORIGIN,
-                    content_type='multipart/form-data')
+    r = upload(viewer, b'x', name='export.csv')
     assert r.status_code == 400 and 'ไฟล์ .xls หรือ .xlsx' in r.get_data(as_text=True)
-    r = viewer.post('/compare', data={'file': (export_file(), 'export.xlsx')},
-                    headers={'Origin': 'http://evil.example'}, content_type='multipart/form-data')
-    assert r.status_code == 403
+    assert upload(viewer, ACY_EXPORT, headers={'Origin': 'http://evil.example'}).status_code == 403
+
+
+def test_too_large_upload_stays_on_the_compare_page_with_a_message(app, admin, viewer):
+    admin.post('/settings', data=form(compare_page='1'), headers=ORIGIN)
+    app.config['MAX_CONTENT_LENGTH'] = 1000                                      # ลดเพดานในทดสอบ (จริง 5 MB)
+    r = upload(viewer, b'x' * 5000)
+    html = r.get_data(as_text=True)
+    assert r.status_code == 413 and 'ไฟล์ใหญ่เกินไป' in html and 'enctype="multipart/form-data"' in html

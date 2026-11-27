@@ -109,6 +109,8 @@ def cmd_compare_export(path):
     db = Hosxp(settings)
     try:
         stock = db.fetch(query.text, query.bind(settings.sql_params()))
+    except HosxpError as exc:
+        print(f'ติดต่อ HOSxP ไม่ได้: {exc}'); return 2
     finally:
         db.close()
     report = compare_export.compare(rows, stock)

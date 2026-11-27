@@ -236,27 +236,30 @@ def create_app(settings=None, hosxp=None, queries=None):
         if not plan_settings.tools()['compare_page']:
             abort(404)
 
+    def render_compare(error=None, status=200, **report):
+        return render_template('compare.html', error=error, hint_help=compare_export.HINT_HELP,
+                               pass_pct=compare_export.PASS_PCT, **report), status
+
     @app.get('/compare')
     def compare_page():
         require_compare_on()
-        return render_template('compare.html', report=None, error=None, filename=None)
+        return render_compare()
 
     @app.post('/compare')
     def compare_upload():
         require_compare_on()
         upload = request.files.get('file')
         if not upload or not upload.filename:
-            return render_template('compare.html', report=None, error='กรุณาเลือกไฟล์ export', filename=None), 400
+            return render_compare('กรุณาเลือกไฟล์ export', 400)
         try:                                             # อ่านในหน่วยความจำเท่านั้น ไม่บันทึกไฟล์ลงเครื่อง
             rows = compare_export.read_export(upload.read(), upload.filename)
         except compare_export.ExportError as exc:
-            return render_template('compare.html', report=None, error=str(exc), filename=upload.filename), 400
+            return render_compare(str(exc), 400)
         stock = data.stock()
         if stock.error and not stock.rows:
             abort(503)
-        report = compare_export.compare(rows, stock.rows)
-        return render_template('compare.html', report=report, error=None, filename=upload.filename,
-                               fetched_at=stock.fetched_at, stale=stock.stale, pass_pct=compare_export.PASS_PCT)
+        return render_compare(report=compare_export.compare(rows, stock.rows), filename=upload.filename,
+                              fetched_at=stock.fetched_at, stale=stock.stale)
 
     # ── สิทธิ์ผู้ใช้ (เฉพาะผู้ดูแลระบบ) ─────────────────────────────
     def require_admin():
@@ -326,7 +329,10 @@ def create_app(settings=None, hosxp=None, queries=None):
 
     @app.errorhandler(413)
     def too_large(_):
-        return render_template('error.html', code=413, message='ไฟล์ใหญ่เกินไป (ไม่เกิน 5 MB)'), 413
+        message = f'ไฟล์ใหญ่เกินไป (ไม่เกิน {app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024) or 1} MB)'
+        if request.endpoint == 'compare_upload':        # อยู่หน้าอัปโหลดต่อ พร้อมข้อความ
+            return render_compare(message, 413)
+        return render_template('error.html', code=413, message=message), 413
 
     @app.errorhandler(503)
     def unavailable(_):

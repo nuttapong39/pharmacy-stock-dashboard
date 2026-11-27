@@ -46,6 +46,7 @@ used AS (
     FROM stock_opitemrece o
     CROSS JOIN params p
     WHERE o.department_id = p.department_id AND o.item_id = p.item_id
+      AND (p.data_start IS NULL OR o.request_date >= p.data_start)   -- เหมือน dispense ของ 02
     UNION ALL
     SELECT h.draw_date, mi.item_qty
     FROM stock_manual_item mi
@@ -53,6 +54,7 @@ used AS (
     CROSS JOIN params p
     WHERE h.department_id = p.department_id AND mi.item_id = p.item_id
       AND h.approve = 'Y' AND h.stock_manual_reason_id = 3
+      AND (p.data_start IS NULL OR h.draw_date >= p.data_start)      -- เหมือน manual_use ของ 02
 ),
 weekly AS (
     SELECT 'week'::text AS part, w.week_start AS day, COALESCE(sum(u.qty), 0)::numeric AS qty,

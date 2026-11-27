@@ -485,6 +485,9 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; }
 /* คอลัมน์เพิ่มของตารางทุกรายการ ซ่อนเป็นค่าเริ่มต้น */
 #plan-table:not(.show-extra) .x-col { display: none; }
 .kpi-s { color: var(--muted); font-size: .76rem; }
+ul.kpis { list-style: none; margin: 0 0 1rem; padding: 0; }
+.hint-legend { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .3rem; font-size: .88rem; color: var(--muted); }
+.hint-legend .tag { font-size: .82rem; }
 .kpi-bad .kpi-v { color: var(--out); } .kpi-bad > .i { color: var(--out); }
 .note-line { display: flex; align-items: center; gap: .5rem; margin: .7rem 0 0; padding: .5rem .8rem; border-radius: 10px; background: var(--near-bg); color: #713f12; }
 .note-line .i { color: var(--near); }

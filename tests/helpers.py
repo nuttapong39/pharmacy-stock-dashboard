@@ -116,3 +116,22 @@ class FakeHosxp:
 def login(client, user='pharm1', password='s3cret!', follow=False):
     return client.post('/login', data={'username': user, 'password': password},
                        headers=ORIGIN, follow_redirects=follow)
+
+
+EXPORT_HEADER = ['ลำดับ', 'ชื่อรายการ', 'หน่วย', 'ชนิด', 'ยอดรับ', 'ยอดคงเหลือ', 'มูลค่า', 'อัตราการใช้']
+
+
+def xlsx_bytes(rows, header=EXPORT_HEADER, title_rows=0):
+    """ไฟล์ .xlsx หน้าตาแบบ export คลังย่อยของ HOSxP (ใช้ทดสอบการอ่าน/อัปโหลด)"""
+    import io
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    for _ in range(title_rows):
+        ws.append(['รายงานคลังย่อย'])
+    ws.append(header)
+    for r in rows:
+        ws.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

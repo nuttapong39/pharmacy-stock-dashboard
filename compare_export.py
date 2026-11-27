@@ -3,23 +3,37 @@
 ใช้เมื่อห้องยาสงสัยว่าตัวเลขไม่ตรงกับหน้าจอ HOSxP: export ไฟล์ แล้วเทียบผ่าน `manage.py compare-export <ไฟล์>`
 หรือหน้า "เทียบยอดกับ HOSxP" (เปิดได้ในหน้าตั้งค่า) — โมดูลนี้ไม่มี I/O ฐานข้อมูล อ่านไฟล์จากไบต์ในหน่วยความจำเท่านั้น
 ยอดคงเหลือต้องตรงกับ HOSxP ทุกหน่วย (CONTEXT.md) — เกณฑ์ผ่าน: ตรงเป๊ะอย่างน้อย 98% ของรายการที่มีทั้งสองฝั่ง
+
+ไม่เทียบยอดใช้: "อัตราการใช้" ใน export เป็นยอดสะสม ส่วน Dashboard ใช้ยอด 90 วัน — คนละความหมาย
 """
 import io
+from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 PASS_PCT = Decimal('98')
-CLOSE_PCT = Decimal('0.02')                 # ต่างไม่เกิน 2% (หรือไม่เกิน 2 หน่วย) = ใกล้เคียง
+# ต่างไม่เกิน 2% หรือไม่เกิน 2 หน่วย = ต่างเล็กน้อย (ยาที่เหลือน้อยต่าง 1–2 หน่วย มักเป็นการจ่ายระหว่างเวลา export กับเวลาเทียบ)
+CLOSE_PCT = Decimal('0.02')
 CLOSE_UNITS = Decimal('2')
 
+EXACT, CLOSE, FAR = 'exact', 'close', 'far'
+
 # ชื่อคอลัมน์ใน export ของ HOSxP → ชื่อฟิลด์ (ชื่อรายการ + ยอดคงเหลือ จำเป็น ที่เหลือไม่มีก็ได้)
-HEADERS = {'ชื่อรายการ': 'name', 'หน่วย': 'unit', 'ชนิด': 'kind', 'ยอดรับ': 'recv',
+HEADERS = {'ชื่อรายการ': 'name', 'หน่วย': 'unit', 'ชนิด': 'item_type', 'ยอดรับ': 'recv',
            'ยอดคงเหลือ': 'left', 'มูลค่า': 'value', 'อัตราการใช้': 'used'}
 REQUIRED = ('ชื่อรายการ', 'ยอดคงเหลือ')
 HEADER_SCAN_ROWS = 15
+# คอลัมน์ของ sql/01 ที่ใช้เทียบ (ถ้าแก้ชื่อใน SQL ต้องแก้ที่นี่ — tests/test_sql_contract.py ตรวจชื่อคอลัมน์ของ 01)
+D_NAME, D_UNIT, D_LEFT, D_VALUE = 'ชื่อรายการ', 'หน่วย', 'ยอดคงเหลือ', 'มูลค่า'
 
-HINT_LOWER = 'Dashboard ต่ำกว่า — อาจมีรับเข้านอกใบเบิก (รับเข้าด้วยมือ/รับโอน) ที่ Dashboard ยังมองไม่เห็น'
-HINT_HIGHER = 'Dashboard สูงกว่า — อาจมีลดยอดช่องทางอื่น (จ่ายให้หน่วยงาน/คืนยา) ที่ Dashboard ยังมองไม่เห็น'
+# ป้ายสาเหตุที่น่าจะเป็น (สั้น ใส่ในตาราง) — คำอธิบายเต็มอยู่ใน HINT_HELP
+HINT_LOWER = 'รับเข้านอกใบเบิก?'
+HINT_HIGHER = 'ลดยอดช่องทางอื่น?'
+HINT_HELP = {
+    HINT_LOWER: 'Dashboard ต่ำกว่า HOSxP — อาจมีรับเข้าที่ไม่ผ่านใบเบิก (รับเข้าด้วยมือ/รับโอน) ซึ่ง Dashboard ยังมองไม่เห็น',
+    HINT_HIGHER: 'Dashboard สูงกว่า HOSxP — อาจมีลดยอดช่องทางอื่น (จ่ายให้หน่วยงาน/คืนยา) ซึ่ง Dashboard ยังมองไม่เห็น',
+}
+READ_ERROR = 'อ่านไฟล์ไม่ได้ — ต้องเป็นไฟล์ export จาก HOSxP ที่ไม่เสีย'
 
 
 class ExportError(ValueError):
@@ -30,27 +44,30 @@ class ExportError(ValueError):
 class ExportRow:
     name: str
     unit: str
-    kind: str
-    recv: Decimal
-    left: Decimal
-    value: Decimal
-    used: Decimal
+    item_type: str          # ชนิด (เวชภัณฑ์ยา / วัสดุ…)
+    recv: Decimal           # ยอดรับ
+    left: Decimal           # ยอดคงเหลือ
+    value: Decimal          # มูลค่า
+    used: Decimal           # อัตราการใช้ (ยอดสะสมของ HOSxP — ไม่ใช้เทียบ)
 
 
 @dataclass(frozen=True)
 class Pair:
     name: str
     unit: str
-    hosxp: Decimal
-    dashboard: Decimal
-    diff: Decimal                           # Dashboard − HOSxP
-    kind: str                               # exact | close | far
-    used_hosxp: Decimal
-    used_dashboard: Decimal
+    hosxp: Decimal          # ยอดคงเหลือใน HOSxP
+    dashboard: Decimal      # ยอดคงเหลือใน Dashboard
+    diff: Decimal           # Dashboard − HOSxP
+    band: str               # EXACT | CLOSE | FAR
 
     @property
     def hint(self):
-        return '' if self.kind == 'exact' else (HINT_LOWER if self.diff < 0 else HINT_HIGHER)
+        return '' if self.band == EXACT else (HINT_LOWER if self.diff < 0 else HINT_HIGHER)
+
+    @property
+    def unit_label(self):
+        """หน่วยที่ต้องแสดงต่อท้ายชื่อ — ไม่แสดงซ้ำเมื่อชื่อมีหน่วยอยู่แล้ว (เช่น "Syringe … ; 100 ชิ้น")"""
+        return '' if not self.unit or self.unit in self.name else self.unit
 
 
 @dataclass
@@ -58,9 +75,14 @@ class Report:
     pairs: list = field(default_factory=list)
     only_hosxp: list = field(default_factory=list)          # ExportRow
     only_dashboard: list = field(default_factory=list)      # แถวของ sql/01
+    value_hosxp: Decimal = Decimal(0)                       # มูลค่ารวมทุกแถวในไฟล์
+    value_dashboard: Decimal = Decimal(0)                   # มูลค่ารวมทุกแถวของ Dashboard
 
-    def _count(self, kind):
-        return sum(1 for p in self.pairs if p.kind == kind)
+    def _in(self, band):
+        return [p for p in self.pairs if p.band == band]
+
+    def _by_size(self, band):
+        return sorted(self._in(band), key=lambda p: (-abs(p.diff), p.name))
 
     @property
     def compared(self):
@@ -68,19 +90,15 @@ class Report:
 
     @property
     def exact(self):
-        return self._count('exact')
+        return len(self._in(EXACT))
 
     @property
     def close(self):
-        return self._count('close')
+        return len(self._in(CLOSE))
 
     @property
     def far(self):
-        return self._count('far')
-
-    @property
-    def used_exact(self):
-        return sum(1 for p in self.pairs if p.used_hosxp == p.used_dashboard)
+        return len(self._in(FAR))
 
     @property
     def exact_pct(self):
@@ -94,11 +112,11 @@ class Report:
 
     @property
     def far_items(self):
-        return sorted((p for p in self.pairs if p.kind == 'far'), key=lambda p: (-abs(p.diff), p.name))
+        return self._by_size(FAR)
 
     @property
     def close_items(self):
-        return sorted((p for p in self.pairs if p.kind == 'close'), key=lambda p: (-abs(p.diff), p.name))
+        return self._by_size(CLOSE)
 
 
 # ── อ่านไฟล์ ─────────────────────────────────────────────────────
@@ -124,7 +142,7 @@ def _xls_rows(data):
     try:
         sheet = xlrd.open_workbook(file_contents=data).sheet_by_index(0)
     except Exception as exc:                                   # xlrd ไม่มีชนิด error กลางสำหรับไฟล์เสีย
-        raise ExportError('อ่านไฟล์ไม่ได้ — ต้องเป็นไฟล์ export จาก HOSxP ที่ไม่เสีย') from exc
+        raise ExportError(READ_ERROR) from exc
     return [[_thai(v) if isinstance(v, str) else v for v in sheet.row_values(r)] for r in range(sheet.nrows)]
 
 
@@ -133,7 +151,7 @@ def _xlsx_rows(data):
     try:
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as exc:
-        raise ExportError('อ่านไฟล์ไม่ได้ — ต้องเป็นไฟล์ export จาก HOSxP ที่ไม่เสีย') from exc
+        raise ExportError(READ_ERROR) from exc
     try:
         return [list(r) for r in wb.worksheets[0].iter_rows(values_only=True)]
     finally:
@@ -166,62 +184,76 @@ def read_export(data, filename):
         name = str(cell(row, 'name') or '').strip()
         if not name:
             continue
-        out.append(ExportRow(name=name, unit=str(cell(row, 'unit') or '').strip(), kind=str(cell(row, 'kind') or '').strip(),
+        out.append(ExportRow(name=name, unit=str(cell(row, 'unit') or '').strip(),
+                             item_type=str(cell(row, 'item_type') or '').strip(),
                              recv=_num(cell(row, 'recv')), left=_num(cell(row, 'left')),
                              value=_num(cell(row, 'value')), used=_num(cell(row, 'used'))))
     return out
 
 
 # ── เทียบ ────────────────────────────────────────────────────────
-def _kind(diff, base):
+def _band(diff, base):
     if diff == 0:
-        return 'exact'
-    return 'close' if abs(diff) <= max(CLOSE_UNITS, abs(base) * CLOSE_PCT) else 'far'
+        return EXACT
+    return CLOSE if abs(diff) <= max(CLOSE_UNITS, abs(base) * CLOSE_PCT) else FAR
 
 
 def compare(export_rows, stock_rows):
-    """export_rows = [ExportRow] · stock_rows = แถวของ sql/01 (ยอดคงเหลือแบบหน้าจอ HOSxP) — จับคู่ด้วยชื่อรายการ"""
-    dash = {}
+    """export_rows = [ExportRow] · stock_rows = แถวของ sql/01 (ยอดคงเหลือแบบหน้าจอ HOSxP)
+
+    จับคู่ด้วยชื่อรายการ (ตัดช่องว่างหัวท้าย) ทีละแถวตามลำดับ — ชื่อซ้ำไม่หาย แถวที่เกินอยู่ในส่วน "มีฝั่งเดียว"
+    """
+    waiting = defaultdict(deque)
     for r in stock_rows:
-        dash.setdefault(str(r['ชื่อรายการ']).strip(), r)
-    rep = Report()
-    seen = set()
+        waiting[str(r[D_NAME]).strip()].append(r)
+    rep = Report(value_hosxp=sum((e.value for e in export_rows), Decimal(0)),
+                 value_dashboard=sum((_num(r.get(D_VALUE)) for r in stock_rows), Decimal(0)))
     for e in export_rows:
-        key = e.name.strip()
-        d = dash.get(key)
-        if d is None:
+        queue = waiting.get(e.name.strip())
+        if not queue:
             rep.only_hosxp.append(e)
             continue
-        seen.add(key)
-        left = _num(d.get('ยอดคงเหลือ'))
+        d = queue.popleft()
+        left = _num(d.get(D_LEFT))
         diff = left - e.left
-        rep.pairs.append(Pair(name=e.name, unit=e.unit or d.get('หน่วย') or '', hosxp=e.left, dashboard=left, diff=diff,
-                              kind=_kind(diff, e.left), used_hosxp=e.used, used_dashboard=_num(d.get('อัตราการใช้ (90 วัน)'))))
-    rep.only_dashboard = [r for n, r in dash.items() if n not in seen]
+        rep.pairs.append(Pair(name=e.name.strip(), unit=e.unit or d.get(D_UNIT) or '', hosxp=e.left, dashboard=left,
+                              diff=diff, band=_band(diff, e.left)))
+    rep.only_dashboard = [r for queue in waiting.values() for r in queue]
     return rep
 
 
-def _n(value):
+def _fmt(value):
     return f'{value:,.0f}' if value == value.to_integral_value() else f'{value:,.2f}'
 
 
-def text_report(rep, far_limit=60):
+def text_report(rep, limit=60):
     """รายงานแบบข้อความ (คำสั่ง manage.py compare-export)"""
     lines = [
         f'ตรงเป๊ะ {rep.exact} / {rep.compared} รายการ ({rep.exact_pct}%) — เกณฑ์ผ่าน {PASS_PCT}%: {"ผ่าน" if rep.passed else "ยังไม่ผ่าน"}',
-        f'ต่างเล็กน้อย (ไม่เกิน 2% หรือ 2 หน่วย) {rep.close} · ต่างมาก {rep.far} · ยอดใช้ตรงกัน {rep.used_exact} / {rep.compared}',
+        f'ต่างเล็กน้อย (ไม่เกิน 2% หรือ 2 หน่วย) {rep.close} · ต่างมาก {rep.far}',
         f'มีเฉพาะใน HOSxP {len(rep.only_hosxp)} · มีเฉพาะใน Dashboard {len(rep.only_dashboard)}',
+        f'มูลค่ารวม HOSxP {_fmt(rep.value_hosxp)} บาท · Dashboard {_fmt(rep.value_dashboard)} บาท',
     ]
-    if rep.far_items:
-        lines += ['', 'รายการที่ต่างมาก (Dashboard − HOSxP):']
-        for p in rep.far_items[:far_limit]:
-            lines.append(f'  {p.name[:45]:<45} HOSxP {_n(p.hosxp):>9}  Dashboard {_n(p.dashboard):>9}  ต่าง {_n(p.diff):>8}')
-        if len(rep.far_items) > far_limit:
-            lines.append(f'  … อีก {len(rep.far_items) - far_limit} รายการ')
+
+    def pair_lines(title, items):
+        if not items:
+            return []
+        out = ['', f'{title} (ต่าง = Dashboard − HOSxP):']
+        for p in items[:limit]:
+            out.append(f'  {p.name[:45]:<45} HOSxP {_fmt(p.hosxp):>9}  Dashboard {_fmt(p.dashboard):>9}'
+                       f'  ต่าง {_fmt(p.diff):>8}  {p.hint}')
+        if len(items) > limit:
+            out.append(f'  … อีก {len(items) - limit} รายการ')
+        return out
+
+    lines += pair_lines('ต่างมาก', rep.far_items)
+    lines += pair_lines('ต่างเล็กน้อย', rep.close_items)
+    if rep.far_items or rep.close_items:
+        lines += ['', 'ความหมายของป้าย:'] + [f'  {k} = {v}' for k, v in HINT_HELP.items()]
     if rep.only_hosxp:
         lines += ['', 'มีเฉพาะใน HOSxP (Dashboard ไม่เห็นการรับเข้า):']
-        lines += [f'  {e.name} — {_n(e.left)} {e.unit}' for e in rep.only_hosxp]
+        lines += [f'  {e.name} — {_fmt(e.left)} {e.unit}' for e in rep.only_hosxp]
     if rep.only_dashboard:
-        lines += ['', 'มีเฉพาะใน Dashboard (HOSxP ไม่แสดงรายการที่คงเหลือ ≤ 0):']
-        lines += [f'  {r["ชื่อรายการ"]} — {_n(_num(r.get("ยอดคงเหลือ")))}' for r in rep.only_dashboard]
+        lines += ['', 'มีเฉพาะใน Dashboard (export ของ HOSxP ไม่มีรายการนี้ — ส่วนใหญ่คงเหลือ 0 หรือติดลบ):']
+        lines += [f'  {r[D_NAME]} — {_fmt(_num(r.get(D_LEFT)))}' for r in rep.only_dashboard]
     return '\n'.join(lines)
