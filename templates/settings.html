@@ -33,6 +33,13 @@
     <label class="field"><span>Max (เดือน)</span>
       <input type="number" name="max_months" min="0.5" max="12" step="0.5" required value="{{ params.max_months|plain }}"></label>
   </fieldset>
+  <fieldset {% if not can_edit_settings %}disabled{% endif %}>
+    <legend>เครื่องมือ</legend>
+    <label class="field check"><input type="checkbox" name="compare_page" value="1" {% if tools.compare_page %}checked{% endif %}>
+      <span>เปิดหน้า "เทียบยอดกับ HOSxP"</span>
+      <small>ให้ทุกคนที่เข้าสู่ระบบอัปโหลดไฟล์ export คลังย่อยจาก HOSxP (.xls/.xlsx) เพื่อเทียบยอดคงเหลือกับ Dashboard รายการต่อรายการ
+        — ระบบอ่านไฟล์แล้วทิ้ง ไม่บันทึกไฟล์</small></label>
+  </fieldset>
   {% if can_edit_settings %}
   <button type="submit" class="btn btn-primary btn-inline">บันทึกค่ามาตรฐาน</button>
   {% else %}
@@ -51,8 +58,8 @@
   <tbody>
   {% for h in history %}
     <tr><td>{{ h.changed_at|thdatetime }}</td><td>{{ h.changed_by }}</td><td>{{ h.label }}</td>
-        <td class="r">{{ h.old_value if h.key != 'show_minmax' else ('เปิด' if h.old_value == '1' else 'ปิด') }}</td>
-        <td class="r">{{ h.new_value if h.key != 'show_minmax' else ('เปิด' if h.new_value == '1' else 'ปิด') }}</td></tr>
+        <td class="r">{{ h.old_value if h.key not in on_off_keys else ('เปิด' if h.old_value == '1' else 'ปิด') }}</td>
+        <td class="r">{{ h.new_value if h.key not in on_off_keys else ('เปิด' if h.new_value == '1' else 'ปิด') }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>

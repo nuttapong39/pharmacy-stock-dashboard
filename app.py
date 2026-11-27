@@ -7,6 +7,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import appdb
 import appsettings
 import auth as auth_mod
+import compare_export
 import config
 import data as data_mod
 import export
@@ -18,6 +19,7 @@ from hosxp import Hosxp, HosxpError
 
 ERROR_TEXT = 'ติดต่อ HOSxP ไม่ได้ในขณะนี้ — ระบบจะลองใหม่อัตโนมัติ'
 DEFAULT_DEPARTMENT_LABEL = 'คลังย่อยห้องจ่ายยา'
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024          # ไฟล์ export คลังย่อยจริงราว 130 KB
 
 
 def fmt_num(value, decimals=0):
@@ -69,6 +71,7 @@ def create_app(settings=None, hosxp=None, queries=None):
     perms = perm_mod.Permissions(settings, hosxp)
 
     app = Flask(__name__)
+    app.config['MAX_CONTENT_LENGTH'] = MAX_UPLOAD_BYTES
     if settings.trust_proxy:                       # อยู่หลัง nginx → ใช้ IP ผู้ใช้จริงจาก X-Forwarded-For
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     app.jinja_env.filters['num'] = fmt_num
@@ -82,7 +85,8 @@ def create_app(settings=None, hosxp=None, queries=None):
     def _permission_context():
         login = session.get('login')
         return {'can_edit_settings': perms.can_edit_settings(login), 'is_admin': perms.is_admin(login),
-                'hospital_name': settings.hospital_name}
+                'hospital_name': settings.hospital_name,
+                'compare_on': bool(login) and plan_settings.tools()['compare_page']}
 
     def plan_inputs():
         """ค่ามาตรฐาน (บันทึกในแอป) + ค่าทดลองจาก query string → (มาตรฐาน, ที่ใช้, ข้อผิดพลาด, เป็นค่าทดลองไหม)"""
@@ -208,7 +212,8 @@ def create_app(settings=None, hosxp=None, queries=None):
         params = params or plan_settings.current()
         return {'params': params, 'errors': errors or [], 'saved': saved, 'warnings': planning.check_params(params),
                 'last_update': plan_settings.last_update(), 'history': plan_settings.history(),
-                'defaults_env': plan_settings.defaults(), 'fields': appsettings.LABELS}
+                'defaults_env': plan_settings.defaults(), 'fields': appsettings.LABELS,
+                'tools': plan_settings.tools(), 'on_off_keys': appsettings.ON_OFF_KEYS}
 
     @app.get('/settings')
     def settings_page():
@@ -222,8 +227,36 @@ def create_app(settings=None, hosxp=None, queries=None):
         params, errors = planning.parse_settings(request.form, plan_settings.current())
         if errors:                                       # คำเตือน (check_params) บันทึกได้ — error ช่วงค่าเท่านั้นที่ห้าม
             return render_template('settings.html', **settings_context(params, errors)), 400
-        plan_settings.save(params, login)
+        tools = {k: request.form.get(k) == '1' for k in appsettings.TOOL_KEYS}     # ไม่ติ๊ก = ปิด
+        plan_settings.save(params, login, tools=tools)
         return redirect(url_for('settings_page', saved=1))
+
+    # ── เทียบยอดกับไฟล์ export ของ HOSxP (เปิด/ปิดในหน้าตั้งค่า · ทุกคนที่ login ใช้ได้เมื่อเปิด) ──────
+    def require_compare_on():
+        if not plan_settings.tools()['compare_page']:
+            abort(404)
+
+    @app.get('/compare')
+    def compare_page():
+        require_compare_on()
+        return render_template('compare.html', report=None, error=None, filename=None)
+
+    @app.post('/compare')
+    def compare_upload():
+        require_compare_on()
+        upload = request.files.get('file')
+        if not upload or not upload.filename:
+            return render_template('compare.html', report=None, error='กรุณาเลือกไฟล์ export', filename=None), 400
+        try:                                             # อ่านในหน่วยความจำเท่านั้น ไม่บันทึกไฟล์ลงเครื่อง
+            rows = compare_export.read_export(upload.read(), upload.filename)
+        except compare_export.ExportError as exc:
+            return render_template('compare.html', report=None, error=str(exc), filename=upload.filename), 400
+        stock = data.stock()
+        if stock.error and not stock.rows:
+            abort(503)
+        report = compare_export.compare(rows, stock.rows)
+        return render_template('compare.html', report=report, error=None, filename=upload.filename,
+                               fetched_at=stock.fetched_at, stale=stock.stale, pass_pct=compare_export.PASS_PCT)
 
     # ── สิทธิ์ผู้ใช้ (เฉพาะผู้ดูแลระบบ) ─────────────────────────────
     def require_admin():
@@ -290,6 +323,10 @@ def create_app(settings=None, hosxp=None, queries=None):
     @app.errorhandler(404)
     def not_found(_):
         return render_template('error.html', code=404, message='ไม่พบหน้าที่ต้องการ'), 404
+
+    @app.errorhandler(413)
+    def too_large(_):
+        return render_template('error.html', code=413, message='ไฟล์ใหญ่เกินไป (ไม่เกิน 5 MB)'), 413
 
     @app.errorhandler(503)
     def unavailable(_):

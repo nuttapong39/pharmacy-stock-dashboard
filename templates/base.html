@@ -22,6 +22,7 @@
     <nav class="user" aria-label="เมนูหลัก">
       <a class="btn btn-quiet nav-home" href="{{ url_for('dashboard') }}">{{ icon('overview') }}<span>Dashboard</span></a>
       <a class="btn btn-quiet" href="{{ url_for('settings_page') }}">{{ icon('cog') }}<span>ตั้งค่า</span></a>
+      {% if compare_on %}<a class="btn btn-quiet" href="{{ url_for('compare_page') }}">{{ icon('search') }}<span>เทียบยอด HOSxP</span></a>{% endif %}
       {% if is_admin %}<a class="btn btn-quiet" href="{{ url_for('permissions_page') }}">{{ icon('users') }}<span>สิทธิ์ผู้ใช้</span></a>{% endif %}
       <span class="user-name">{{ icon('user') }}<span>{{ user_name }}</span></span>
       <form method="post" action="{{ url_for('logout') }}"><button type="submit" class="btn btn-quiet">{{ icon('logout') }}<span>ออกจากระบบ</span></button></form>

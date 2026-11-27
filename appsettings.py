@@ -13,11 +13,15 @@ KEYS = ('cycle_weeks', 'reserve_weeks', 'overstock_weeks', 'show_minmax', 'min_m
 LABELS = {
     'cycle_weeks': 'รอบการเบิก (สัปดาห์)', 'reserve_weeks': 'สัปดาห์สำรอง', 'overstock_weeks': 'เกณฑ์เกินคลัง (สัปดาห์)',
     'show_minmax': 'แสดงคอลัมน์ Min/Max คู่กัน', 'min_months': 'Min (เดือน)', 'max_months': 'Max (เดือน)',
+    'compare_page': 'หน้าเทียบยอดกับ HOSxP',
 }
+# สวิตช์เปิด/ปิดเครื่องมือ (ไม่ใช่ค่าวางแผน) — เก็บตารางเดียวกับค่ามาตรฐาน พร้อมประวัติ · ค่าเริ่มต้น = ปิด
+TOOL_KEYS = ('compare_page',)
+ON_OFF_KEYS = ('show_minmax',) + TOOL_KEYS
 
 
 def _to_text(key, value):
-    if key == 'show_minmax':
+    if key in ON_OFF_KEYS:
         return '1' if value else '0'
     return format(Decimal(value).normalize(), 'f')
 
@@ -61,16 +65,23 @@ class PlanSettings:
         latest = max(stored.values(), key=lambda r: r['updated_at'])
         return latest['updated_by'], latest['updated_at']
 
-    def save(self, params, login):
-        """บันทึกค่ามาตรฐาน คืนรายการ key ที่เปลี่ยนจริง — ไม่เปลี่ยนก็ไม่เขียนประวัติ"""
-        old = self.current()
+    def tools(self):
+        """{key: เปิดอยู่ไหม} ของสวิตช์เครื่องมือ — ยังไม่เคยบันทึก = ปิด"""
+        stored = self._stored()
+        return {k: (stored[k]['value'] == '1') if k in stored else False for k in TOOL_KEYS}
+
+    def save(self, params, login, tools=None):
+        """บันทึกค่ามาตรฐาน (+ สวิตช์เครื่องมือถ้าส่งมา) คืนรายการ key ที่เปลี่ยนจริง — ไม่เปลี่ยนก็ไม่เขียนประวัติ"""
+        old, old_tools = self.current(), self.tools()
+        pairs = [(k, getattr(old, k), getattr(params, k)) for k in KEYS]
+        pairs += [(k, old_tools[k], bool(tools[k])) for k in TOOL_KEYS if tools is not None and k in tools]
         now = self._clock()
         changed = []
         conn = appdb.connect(self.settings.app_db_path)
         try:
             conn.execute('BEGIN IMMEDIATE')
-            for key in KEYS:
-                before, after = _to_text(key, getattr(old, key)), _to_text(key, getattr(params, key))
+            for key, before_v, after_v in pairs:
+                before, after = _to_text(key, before_v), _to_text(key, after_v)
                 if before == after:
                     continue
                 conn.execute('INSERT INTO app_settings (key, value, updated_by, updated_at) VALUES (?,?,?,?) '

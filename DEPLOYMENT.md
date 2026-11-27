@@ -16,7 +16,7 @@
    cd /var/www/stock-dash
    sudo tar -xzf /tmp/stock-dash.tar.gz -C /var/www/stock-dash
    sudo chown -R stockdash:stockdash /var/www/stock-dash
-   sudo -u stockdash .venv/bin/pip install -r requirements.txt      # เมื่อ requirements.txt เปลี่ยน
+   sudo -u stockdash .venv/bin/pip install -r requirements.txt      # เมื่อ requirements.txt เปลี่ยน (เช่น เพิ่ม xlrd สำหรับหน้าเทียบยอด)
    sudo -u stockdash .venv/bin/python manage.py check-sql
    sudo systemctl restart stock-dashboard
    sudo -u stockdash bash deploy/smoke_after_deploy.sh http://stock-dash.example.local

@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% from '_icons.html' import icon %}
+{% block title %}เทียบยอดกับ HOSxP · Dashboard แผนเบิกยา{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ icon('search') }}เทียบยอดคงเหลือกับ HOSxP</h1>
+<p class="muted">Export หน้าจอคลังย่อยจาก HOSxP แล้วอัปโหลดทันที — ระบบเทียบยอดคงเหลือกับ Dashboard ทีละรายการ
+  (ข้อมูล Dashboard เปลี่ยนตามการจ่ายจริง ยิ่ง export ห่างจากเวลาอัปโหลดมาก ยอดยิ่งต่าง) · อ่านไฟล์แล้วทิ้ง ไม่บันทึกไฟล์</p>
+
+{% if error %}<div class="banner banner-error" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>{% endif %}
+
+<form method="post" action="{{ url_for('compare_upload') }}" enctype="multipart/form-data" class="filters">
+  <input type="file" name="file" accept=".xls,.xlsx" required aria-label="ไฟล์ export คลังย่อยจาก HOSxP">
+  <button type="submit" class="btn btn-primary btn-inline">{{ icon('search') }}<span>เทียบยอด</span></button>
+</form>
+
+{% if report %}
+{% if stale %}<div class="banner banner-warn" role="status">{{ icon('alert') }}<span>ติดต่อ HOSxP ไม่ได้ — เทียบกับข้อมูลล่าสุดที่มี</span></div>{% endif %}
+<h2 class="sec-title">ผลเทียบ <span class="muted">{{ filename }} · ข้อมูล Dashboard ณ {{ fetched_at|thdatetime }}</span></h2>
+<div class="banner {{ 'banner-ok' if report.passed else 'banner-warn' }}" role="status">
+  {{ icon('st-ok' if report.passed else 'alert') }}
+  <span>ตรงเป๊ะ {{ report.exact }} / {{ report.compared }} รายการ ({{ report.exact_pct }}%) —
+    {{ 'ผ่านเกณฑ์' if report.passed else 'ยังไม่ถึงเกณฑ์' }} {{ pass_pct }}%</span></div>
+<ul class="kpis">
+  <li class="kpi">{{ icon('st-ok') }}<div><span class="kpi-v">{{ report.exact|num }}</span><span class="kpi-l">ตรงเป๊ะ</span></div></li>
+  <li class="kpi">{{ icon('st-near') }}<div><span class="kpi-v">{{ report.close|num }}</span><span class="kpi-l">ต่างเล็กน้อย (≤ 2% หรือ 2 หน่วย)</span></div></li>
+  <li class="kpi{% if report.far %} kpi-bad{% endif %}">{{ icon('alert') }}<div><span class="kpi-v">{{ report.far|num }}</span><span class="kpi-l">ต่างมาก</span></div></li>
+  <li class="kpi">{{ icon('plan') }}<div><span class="kpi-v">{{ report.used_exact|num }}</span><span class="kpi-l">ยอดใช้ตรงกัน</span></div></li>
+</ul>
+
+{% macro pair_table(items) %}
+<div class="minwrap"><table class="mini">
+  <thead><tr><th>ชื่อรายการ</th><th class="r">HOSxP</th><th class="r">Dashboard</th><th class="r">ต่าง</th><th>สาเหตุที่น่าจะเป็น</th></tr></thead>
+  <tbody>
+  {% for p in items %}
+    <tr><td>{{ p.name }} <small class="muted">{{ p.unit }}</small></td><td class="r">{{ p.hosxp|num }}</td><td class="r">{{ p.dashboard|num }}</td>
+        <td class="r"><b>{{ '+' if p.diff > 0 }}{{ p.diff|num }}</b></td><td class="muted">{{ p.hint }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+
+{% if report.far_items %}
+<h2 class="sec-title">ต่างมาก <span class="count-pill">{{ report.far }} รายการ</span><span class="muted">เรียงจากส่วนต่างมากไปน้อย · ต่าง = Dashboard − HOSxP</span></h2>
+{{ pair_table(report.far_items) }}
+{% endif %}
+{% if report.close_items %}
+<h2 class="sec-title">ต่างเล็กน้อย <span class="count-pill count-pill-brand">{{ report.close }} รายการ</span>
+  <span class="muted">ส่วนใหญ่เกิดจากการจ่ายระหว่างเวลา export กับเวลาอัปโหลด</span></h2>
+{{ pair_table(report.close_items) }}
+{% endif %}
+{% if report.only_hosxp %}
+<h2 class="sec-title">มีเฉพาะใน HOSxP <span class="count-pill">{{ report.only_hosxp|length }} รายการ</span>
+  <span class="muted">Dashboard ไม่เห็นการรับเข้าของรายการเหล่านี้</span></h2>
+<div class="minwrap"><table class="mini">
+  <thead><tr><th>ชื่อรายการ</th><th>ชนิด</th><th class="r">ยอดคงเหลือ (HOSxP)</th></tr></thead>
+  <tbody>{% for e in report.only_hosxp %}<tr><td>{{ e.name }} <small class="muted">{{ e.unit }}</small></td><td>{{ e.kind }}</td><td class="r">{{ e.left|num }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% if report.only_dashboard %}
+<h2 class="sec-title">มีเฉพาะใน Dashboard <span class="count-pill count-pill-brand">{{ report.only_dashboard|length }} รายการ</span>
+  <span class="muted">HOSxP ไม่แสดงรายการที่คงเหลือ ≤ 0 — Dashboard ยังแสดงเพราะต้องเบิก</span></h2>
+<div class="minwrap"><table class="mini">
+  <thead><tr><th>ชื่อรายการ</th><th class="r">ยอดคงเหลือ (Dashboard)</th></tr></thead>
+  <tbody>{% for r in report.only_dashboard %}<tr><td>{{ r['ชื่อรายการ'] }}</td><td class="r">{{ r['ยอดคงเหลือ']|num }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endif %}
+{% endif %}
+<p class="more"><a class="btn btn-soft" href="{{ url_for('dashboard') }}">กลับไป Dashboard</a></p>
+{% endblock %}

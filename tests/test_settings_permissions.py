@@ -192,3 +192,55 @@ def test_settings_page_warns_when_overstock_is_below_the_planning_horizon(app, a
     admin.post('/settings', data=form(cycle='8', reserve='4', overstock='10'), headers=ORIGIN)      # บันทึกได้ แต่ต้องเตือน
     assert ext(app)['plan_settings'].current().overstock_weeks == 10
     assert 'เกณฑ์เกินคลังน้อยกว่า' in admin.get('/settings').get_data(as_text=True)
+
+
+# ── สวิตช์หน้าเทียบยอดกับ HOSxP ─────────────────────────────────
+def export_file():
+    import io
+    import openpyxl
+    wb = openpyxl.Workbook()
+    wb.active.append(['ชื่อรายการ', 'หน่วย', 'ชนิด', 'ยอดรับ', 'ยอดคงเหลือ', 'มูลค่า', 'อัตราการใช้'])
+    wb.active.append(['Acyclovir 400 mg', 'tablet', 'เวชภัณฑ์ยา', 1553, 800, 1280, 699])   # Dashboard (fake) = 854
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def test_compare_page_is_off_by_default(viewer):
+    assert viewer.get('/compare').status_code == 404
+    assert 'href="/compare"' not in viewer.get('/').get_data(as_text=True)
+
+
+def test_admin_turns_the_compare_page_on_with_history(app, admin, viewer):
+    admin.post('/settings', data=form(compare_page='1'), headers=ORIGIN)
+    assert ext(app)['plan_settings'].tools()['compare_page'] is True
+    assert ('compare_page', '0', '1', 'admin1') in {(h['key'], h['old_value'], h['new_value'], h['changed_by'])
+                                                    for h in ext(app)['plan_settings'].history()}
+    assert 'href="/compare"' in viewer.get('/').get_data(as_text=True)
+    assert viewer.get('/compare').status_code == 200
+    admin.post('/settings', data=form(), headers=ORIGIN)                          # ไม่ติ๊ก = ปิด
+    assert viewer.get('/compare').status_code == 404
+
+
+def test_a_plain_officer_cannot_flip_the_switch(app, viewer):
+    assert viewer.post('/settings', data=form(compare_page='1'), headers=ORIGIN).status_code == 403
+    assert ext(app)['plan_settings'].tools()['compare_page'] is False
+
+
+def test_any_logged_in_user_can_upload_an_export_when_on(app, admin, viewer):
+    admin.post('/settings', data=form(compare_page='1'), headers=ORIGIN)
+    r = viewer.post('/compare', data={'file': (export_file(), 'export.xlsx')}, headers=ORIGIN,
+                    content_type='multipart/form-data')
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'Acyclovir 400 mg' in html and 'ตรงเป๊ะ 0 / 1' in html
+
+
+def test_bad_upload_shows_an_error_and_cross_site_post_is_refused(app, admin, viewer):
+    admin.post('/settings', data=form(compare_page='1'), headers=ORIGIN)
+    r = viewer.post('/compare', data={'file': (__import__('io').BytesIO(b'x'), 'export.csv')}, headers=ORIGIN,
+                    content_type='multipart/form-data')
+    assert r.status_code == 400 and 'ไฟล์ .xls หรือ .xlsx' in r.get_data(as_text=True)
+    r = viewer.post('/compare', data={'file': (export_file(), 'export.xlsx')},
+                    headers={'Origin': 'http://evil.example'}, content_type='multipart/form-data')
+    assert r.status_code == 403

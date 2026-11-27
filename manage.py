@@ -3,10 +3,14 @@
   python manage.py check-sql           ตรวจไฟล์ sql/ (marker, พารามิเตอร์, SELECT ล้วน) — ไม่ต่อ DB
   python manage.py check-hosxp         ต่อ HOSxP: ต้องเป็น read_only = on และอ่านตารางที่ใช้ได้ครบ
   python manage.py run <ตัวอักษรต้นชื่อไฟล์ sql> [จำนวนแถว]   รัน SQL แล้วพิมพ์ผล (เช่น: run 03)
+  python manage.py compare-export <ไฟล์ .xls/.xlsx>   เทียบยอดคงเหลือกับไฟล์ export คลังย่อยของ HOSxP
 """
 import sys
+from pathlib import Path
 
+import compare_export
 import config
+import data as data_mod
 import sqlfiles
 from hosxp import Hosxp, HosxpError, assert_select_only
 
@@ -93,6 +97,25 @@ def cmd_run(prefix, limit='5'):
     return 0
 
 
+def cmd_compare_export(path):
+    """export ห้องยา (ไฟล์) vs sql/01 ตอนนี้ — export แล้วรันทันที ยิ่งห่างกันนาน ยอดยิ่งต่างเพราะมีการจ่ายระหว่างนั้น"""
+    file = Path(path)
+    try:
+        rows = compare_export.read_export(file.read_bytes(), file.name)
+    except (OSError, compare_export.ExportError) as exc:
+        print(f'อ่านไฟล์ไม่ได้: {exc}'); return 2
+    settings = config.load()
+    query = sqlfiles.load_dir(config.SQL_DIR)[data_mod.STOCK_QUERY]
+    db = Hosxp(settings)
+    try:
+        stock = db.fetch(query.text, query.bind(settings.sql_params()))
+    finally:
+        db.close()
+    report = compare_export.compare(rows, stock)
+    print(compare_export.text_report(report))
+    return 0 if report.passed else 1
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__); return 2
@@ -103,6 +126,8 @@ def main(argv):
         return cmd_check_hosxp()
     if cmd == 'run' and len(argv) >= 3:
         return cmd_run(*argv[2:4])
+    if cmd == 'compare-export' and len(argv) == 3:
+        return cmd_compare_export(argv[2])
     print(__doc__)
     return 2
 
