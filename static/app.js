@@ -27,7 +27,7 @@
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    filters.hidden = !(name === 'all' || name === 'stock');          // ค้นหา/กรองใช้กับตารางเต็มเท่านั้น
+    filters.hidden = !(name === 'need' || name === 'all' || name === 'stock');   // ต้องเบิก: ค้นหาชื่ออย่างเดียว
     toggleCols.hidden = (name !== 'all');
     storeSet(name);
     applyFilters();
@@ -62,15 +62,38 @@
     });
   }
 
+  // การ์ดต้องเบิก: ซ่อนการ์ดที่ชื่อไม่ตรง + หัวกลุ่มสถานะที่ไม่เหลือการ์ด
+  function filterCards(text) {
+    var box = live.querySelector('#need-cards');
+    if (!box) { count.textContent = ''; return; }
+    box.classList.toggle('is-searching', !!text);
+    var shown = 0, total = 0;
+    box.querySelectorAll('.card-grid').forEach(function (grid) {
+      var any = false;
+      grid.querySelectorAll('.need-card').forEach(function (c) {
+        total += 1;
+        var ok = !text || c.getAttribute('data-name').indexOf(text) >= 0;
+        c.hidden = !ok;
+        if (ok) { any = true; shown += 1; }
+      });
+      grid.hidden = !any;
+      var head = grid.previousElementSibling;
+      if (head && head.classList.contains('card-group')) head.hidden = !any;
+    });
+    count.textContent = !text ? '' : shown ? 'พบ ' + shown + ' / ' + total + ' รายการ' : 'ไม่พบยาชื่อนี้ในรายการที่ต้องเบิก';
+  }
+
   function applyFilters() {
     paintChips();
     var tab = live.getAttribute('data-tab');
+    if (tab === 'need') { selType.hidden = selAbc.hidden = true; filterCards((q.value || '').trim().toLowerCase()); return; }
     if (tab !== 'all' && tab !== 'stock') return;
     var table = live.querySelector(tab === 'all' ? '#plan-table' : '#stock-table');
     if (!table) return;
     var text = (q.value || '').trim().toLowerCase();
     var type = selType.value, abc = selAbc.value, plan = (tab === 'all');
     selAbc.hidden = !plan;                                           // ตารางยอดคงเหลือไม่มี ABC
+    selType.hidden = false;
     var shown = 0, total = 0;
     table.querySelectorAll('tbody tr').forEach(function (tr) {
       total += 1;

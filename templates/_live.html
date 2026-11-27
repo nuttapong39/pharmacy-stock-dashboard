@@ -46,7 +46,7 @@
       <div class="card-grid">
       {% for r in members %}
         {% set ns.i = ns.i + 1 %}
-        <article class="need-card st-{{ cls }}{% if ns.i > shown %} extra{% endif %}"{{ open_item(r) }}>
+        <article class="need-card st-{{ cls }}{% if ns.i > shown %} extra{% endif %}" data-name="{{ r['ชื่อรายการ']|lower }}"{{ open_item(r) }}>
           <span class="card-bg">{{ icon('pill') }}</span>
           <header class="card-head">
             <h4 class="card-name">{{ r['ชื่อรายการ'] }}</h4>

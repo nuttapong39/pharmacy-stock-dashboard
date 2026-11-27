@@ -466,6 +466,13 @@ def test_need_card_shows_notes_as_tags_and_unknown_price_once(logged, fake):
     assert card.count('ไม่ทราบราคา') == 1 and 'มูลค่า – บาท' not in card
 
 
+def test_need_cards_carry_the_lowercase_name_for_the_search_box(logged, fake):
+    fake.fact_rows = [fact_row('Amoxicillin 500 MG', left=0, used=400, days=28, price=1)]
+    html = logged.get('/').get_data(as_text=True)
+    assert 'data-name="amoxicillin 500 mg"' in cards(html)
+    assert 'id="f-q"' in html
+
+
 def test_summary_box_shows_urgent_stock_and_excess_numbers(logged, fake):
     fake.fact_rows = status_facts()
     focus = logged.get('/').get_data(as_text=True).split('class="focus-stats"')[1].split('</ul>')[0]

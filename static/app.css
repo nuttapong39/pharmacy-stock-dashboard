@@ -311,7 +311,8 @@ table.grid { width: 100%; border-collapse: separate; border-spacing: 0; }
 .need-cards .st-out { --st: var(--out); --st-bg: var(--out-bg); }
 .need-cards .st-low { --st: var(--low); --st-bg: var(--low-bg); }
 .need-cards .st-near { --st: var(--near); --st-bg: var(--near-bg); }
-.need-cards:not(.is-open) .extra { display: none; }
+.need-cards:not(.is-open):not(.is-searching) .extra { display: none; }   /* ค้นหา = หาในทุกการ์ด ไม่ใช่แค่ 12 ใบแรก */
+.need-cards.is-searching + .more { display: none; }
 .card-group { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; margin: 1.1rem 0 .6rem; font-size: 1.05rem; color: var(--st); }
 .need-cards > .card-group:first-child { margin-top: .2rem; }
 .card-group .group-n { display: inline-grid; place-items: center; min-width: 1.6rem; height: 1.6rem; padding: 0 .4rem; border-radius: 999px;
