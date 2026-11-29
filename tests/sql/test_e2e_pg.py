@@ -13,6 +13,8 @@ from hashlib import md5
 
 import app as app_module
 import config
+import opening
+from pgdata import OPENING_ROWS
 
 pytestmark = pytest.mark.pgsql
 ORIGIN = {'Origin': 'http://localhost'}
@@ -31,7 +33,11 @@ def client(pg, pg_settings, db, psql, tmp_path_factory):
         'HOSXP_HOST': '127.0.0.1', 'HOSXP_PORT': str(pg['port']), 'HOSXP_DATABASE': 'postgres',
         'HOSXP_USERNAME': 'postgres', 'HOSXP_PASSWORD': 'test',
         'SECRET_KEY': 'e2e', 'APP_DB_PATH': str(tmp / 'app.sqlite')})
-    return app_module.create_app(s).test_client()      # Hosxp จริง + ไฟล์ sql/ จริง
+    application = app_module.create_app(s)              # Hosxp จริง + ไฟล์ sql/ จริง
+    for dept in sorted({d for d, _, _ in OPENING_ROWS}):  # ยอดยกมา: ตั้งใน SQLite ของแอปเหมือนตั้งจากหน้าเทียบยอด
+        rows = tuple((i, f'item {i}', q) for d, i, q in OPENING_ROWS if d == dept)
+        opening.save(s.app_db_path, dept, opening.Calibration(rows, len(rows), (), (), ()), 'pgdata', 'e2e')
+    return application.test_client()
 
 
 def login(c, user='pharm1', password=PASSWORD):
@@ -102,6 +108,6 @@ def test_the_app_changed_nothing_in_hosxp(client, db):
     login(client)
     client.get('/')
     client.get('/export/plan.xlsx')
-    assert h.fetch('SELECT count(*) AS n FROM stock_item')[0]['n'] == 9
+    assert h.fetch('SELECT count(*) AS n FROM stock_item')[0]['n'] == 10
     assert h.fetch('SELECT count(*) AS n FROM officer')[0]['n'] == 3
-    assert h.fetch('SELECT count(*) AS n FROM stock_manual_item')[0]['n'] == 12
+    assert h.fetch('SELECT count(*) AS n FROM stock_manual_item')[0]['n'] == 14

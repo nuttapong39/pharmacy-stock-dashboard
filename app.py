@@ -11,6 +11,7 @@ import compare_export
 import config
 import data as data_mod
 import export
+import opening
 import permissions as perm_mod
 import planning
 import sqlfiles
@@ -237,8 +238,23 @@ def create_app(settings=None, hosxp=None, queries=None):
             abort(404)
 
     def render_compare(error=None, status=200, **report):
+        opening_last = (opening.last_set(settings.app_db_path, settings.department_id)
+                        if settings.department_id is not None else None)
         return render_template('compare.html', error=error, hint_help=compare_export.HINT_HELP,
-                               pass_pct=compare_export.PASS_PCT, **report), status
+                               pass_pct=compare_export.PASS_PCT, opening_last=opening_last,
+                               can_set_opening=perms.can_edit_settings(session.get('login'))
+                               and settings.department_id is not None, **report), status
+
+    def set_opening(rows, filename):
+        """ยอดยกมา = ยอดรับในไฟล์ − เบิกเข้า − รับเข้าอื่น ณ ตอนนี้ (ADR 0005) → ข้อความสรุป"""
+        try:
+            receipts = data.receipts(settings.department_id)
+        except HosxpError:
+            abort(503)
+        cal = opening.calibrate(rows, receipts)          # OpeningError → ผู้เรียกแสดงข้อความ
+        opening.save(settings.app_db_path, settings.department_id, cal, filename, session.get('login'))
+        data.invalidate()
+        return opening.summary(cal)
 
     @app.get('/compare')
     def compare_page():
@@ -255,11 +271,19 @@ def create_app(settings=None, hosxp=None, queries=None):
             rows = compare_export.read_export(upload.read(), upload.filename)
         except compare_export.ExportError as exc:
             return render_compare(str(exc), 400)
+        opening_message = None
+        if request.form.get('set_opening') == '1':       # ตั้งยอดยกมาจากไฟล์นี้ก่อนเทียบ — ผู้แก้ค่ามาตรฐานเท่านั้น
+            if not perms.can_edit_settings(session.get('login')) or settings.department_id is None:
+                abort(403)
+            try:
+                opening_message = set_opening(rows, upload.filename)
+            except opening.OpeningError as exc:
+                return render_compare(str(exc), 400)
         stock = data.stock()
         if stock.error and not stock.rows:
             abort(503)
         return render_compare(report=compare_export.compare(rows, stock.rows), filename=upload.filename,
-                              fetched_at=stock.fetched_at, stale=stock.stale)
+                              fetched_at=stock.fetched_at, stale=stock.stale, opening_message=opening_message)
 
     # ── สิทธิ์ผู้ใช้ (เฉพาะผู้ดูแลระบบ) ─────────────────────────────
     def require_admin():

@@ -4,20 +4,23 @@
   python manage.py check-hosxp         ต่อ HOSxP: ต้องเป็น read_only = on และอ่านตารางที่ใช้ได้ครบ
   python manage.py run <ตัวอักษรต้นชื่อไฟล์ sql> [จำนวนแถว]   รัน SQL แล้วพิมพ์ผล (เช่น: run 03)
   python manage.py compare-export <ไฟล์ .xls/.xlsx>   เทียบยอดคงเหลือกับไฟล์ export คลังย่อยของ HOSxP
+  python manage.py set-opening <ไฟล์ .xls/.xlsx> [login]   ตั้งยอดยกมาจากไฟล์ export (export แล้วรันทันที) (ADR 0005)
 """
 import sys
 from pathlib import Path
 
+import appdb
 import compare_export
 import config
 import data as data_mod
+import opening
 import sqlfiles
 from hosxp import Hosxp, HosxpError, assert_select_only
 
 # ตารางที่แอปอ่าน — ใช้ตรวจสิทธิ์ของ role dash_ro (ชื่อตายตัว ไม่ได้มาจากผู้ใช้)
 TABLES = ('officer', 'stock_department', 'stock_item', 'stock_item_type', 'stock_item_unit',
           'stock_draw', 'stock_draw_item', 'stock_manual_head', 'stock_manual_item', 'stock_opitemrece',
-          'stock_subdraw', 'stock_subdraw_list')
+          'stock_subdraw', 'stock_subdraw_list', 'stock_dep_donation', 'stock_dep_donation_list')
 
 
 def cmd_check_sql():
@@ -89,7 +92,7 @@ def cmd_run(prefix, limit='5'):
         print(f'ต้องตรงกับไฟล์เดียว พบ {len(matches)} ไฟล์ สำหรับ "{prefix}"'); return 2
     q = matches[0]
     db = Hosxp(settings)
-    rows = db.fetch(q.text, q.bind(settings.sql_params()))
+    rows = db.fetch(q.text, q.bind(data_mod.query_params(settings)))
     print(f'{q.name}: {len(rows)} แถว')
     for r in rows[:int(limit)]:
         print(dict(r))
@@ -108,7 +111,7 @@ def cmd_compare_export(path):
     query = sqlfiles.load_dir(config.SQL_DIR)[data_mod.STOCK_QUERY]
     db = Hosxp(settings)
     try:
-        stock = db.fetch(query.text, query.bind(settings.sql_params()))
+        stock = db.fetch(query.text, query.bind(data_mod.query_params(settings)))
     except HosxpError as exc:
         print(f'ติดต่อ HOSxP ไม่ได้: {exc}'); return 2
     finally:
@@ -116,6 +119,35 @@ def cmd_compare_export(path):
     report = compare_export.compare(rows, stock)
     print(compare_export.text_report(report))
     return 0 if report.passed else 1
+
+
+def cmd_set_opening(path, login='manage.py'):
+    """ยอดยกมา = ยอดรับในไฟล์ export − เบิกเข้า − รับเข้าอื่น ณ ตอนนี้ (ADR 0005)"""
+    file = Path(path)
+    try:
+        rows = compare_export.read_export(file.read_bytes(), file.name)
+    except (OSError, compare_export.ExportError) as exc:
+        print(f'อ่านไฟล์ไม่ได้: {exc}'); return 2
+    settings = config.load()
+    if settings.department_id is None:
+        print('DEPARTMENT_ID ว่าง (ทุกคลังย่อย) — ไฟล์ export เป็นของคลังเดียว ตั้ง DEPARTMENT_ID ก่อน'); return 2
+    query = sqlfiles.load_dir(config.SQL_DIR)[opening.RECEIPT_QUERY]
+    db = Hosxp(settings)
+    try:
+        receipts = db.fetch(query.text, query.bind({'department_id': settings.department_id}))
+    except HosxpError as exc:
+        print(f'ติดต่อ HOSxP ไม่ได้: {exc}'); return 2
+    finally:
+        db.close()
+    try:
+        cal = opening.calibrate(rows, receipts)
+    except opening.OpeningError as exc:
+        print(exc); return 2
+    appdb.init(settings.app_db_path)
+    opening.save(settings.app_db_path, settings.department_id, cal, file.name, login)
+    print('\n'.join(opening.summary(cal)))
+    print('แอปที่รันอยู่จะเห็นยอดใหม่เมื่อแคชหมดอายุ (CACHE_SECONDS) หรือ restart')
+    return 0
 
 
 def main(argv):
@@ -130,6 +162,8 @@ def main(argv):
         return cmd_run(*argv[2:4])
     if cmd == 'compare-export' and len(argv) == 3:
         return cmd_compare_export(argv[2])
+    if cmd == 'set-opening' and len(argv) in (3, 4):
+        return cmd_set_opening(*argv[2:4])
     print(__doc__)
     return 2
 

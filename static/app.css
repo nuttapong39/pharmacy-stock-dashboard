@@ -603,3 +603,4 @@ th.sort-asc::after { content: " \25B2"; font-size: .7em; } th.sort-desc::after {
   .print-only { display: block; }
   .grid td:first-child, .grid th:first-child { position: static; }
 }
+.filters .field.check { margin: 0; font-weight: 600; }

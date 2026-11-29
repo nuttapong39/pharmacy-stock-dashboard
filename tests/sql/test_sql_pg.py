@@ -1,6 +1,6 @@
 """ทดสอบไฟล์ sql/ กับ PostgreSQL 15 จริงใน Docker   รัน:  pytest -m pgsql tests/sql
 
-ข้อมูลทดสอบ (pgdata.py) ออกแบบให้ครอบคลุม: ทั้ง 6 สถานะ, ÷3, Min/Max, ค้างเบิก, ปัดหน่วยบรรจุ, ยอดตั้งต้นจากใบ manual (ใบเก่า/ไม่อนุมัติ/เบิกเข้าก่อนวันที่ในใบ ไม่นับ), ยอดติดลบ, ใบเบิกที่พักไว้,
+ข้อมูลทดสอบ (pgdata.py) ออกแบบให้ครอบคลุม: ทั้ง 6 สถานะ, ÷3, Min/Max, ค้างเบิก, ปัดหน่วยบรรจุ, บัญชีสะสม (ยอดยกมา/รับเข้าอื่น/ใบไม่อนุมัติ/หน่วยงานออกหน่วย), ยอดติดลบ, ใบเบิกที่พักไว้,
 คลังย่อยอื่น (department_id = NULL ต้องแยกแถวต่อคลัง), ยอดใช้นอกช่วง 90 วัน, รายการคงเหลือ 0 และไม่มีการใช้ (ต้องไม่โผล่)
 """
 from decimal import Decimal
@@ -10,14 +10,16 @@ import pytest
 import config
 import planning
 import sqlfiles
+from pgdata import OPENING
 
 pytestmark = pytest.mark.pgsql
 
 
 def run(db, name, **override):
+    """รัน sql/ แบบเดียวกับแอป: ค่าจาก .env + ยอดยกมา (แอปส่งจาก SQLite — ที่นี่ใช้ชุด OPENING ของ pgdata)"""
     h, settings = db
     q = sqlfiles.load_dir(config.SQL_DIR)[name]
-    return h.fetch(q.text, q.bind({**settings.sql_params(), **override}))
+    return h.fetch(q.text, q.bind({**settings.sql_params(), **OPENING, **override}))
 
 
 def by_name(rows, col='ชื่อรายการ'):
@@ -33,7 +35,7 @@ CHECK = '03_ตรวจเทียบกับ_export'
 def test_plan_has_expected_items_only(db):
     names = set(by_name(run(db, PLAN)))
     assert names == {'Acyclovir 400 mg', 'Ceftriaxone 1G', 'Para 500', 'Omeprazole 20mg', 'ORS', 'เซรุ่มงูเห่า', 'ยาจ่ายก่อนรับเข้า',
-                     'ไม้ค้ำยัน No.46'}                                   # วัสดุไม่ถือสต็อก: ส่งมาพร้อม flag ให้แอปซ่อน
+                     'ไม้ค้ำยัน No.46', 'Tramadol 50mg'}                                   # วัสดุไม่ถือสต็อก: ส่งมาพร้อม flag ให้แอปซ่อน
     assert 'รายการว่างเปล่า' not in names              # คงเหลือ 0 และไม่มีการใช้ใน 90 วัน → ตัดออก
 
 
@@ -46,7 +48,7 @@ def test_acyclovir_facts(db):
     acy = by_name(run(db, PLAN))['Acyclovir 400 mg']
     assert acy['ยอดใช้'] == 699                        # ยอดใช้นอกช่วง 90 วัน (100) และของคลัง 2 ไม่นับ
     assert acy['จำนวนวันที่มีข้อมูล'] == 90
-    # 1553 (ใบ manual ล่าสุดที่อนุมัติ) + 0 − 699 · ใบเก่า / ใบไม่อนุมัติ / เบิกเข้าก่อนวันที่ในใบ (999) / คลังอื่น ไม่นับ
+    # ยอดยกมา 654 + เบิกเข้า 999 − จ่ายทั้งหมด 799 · ใบไม่อนุมัติ (ตัด 500) / คลังอื่น ไม่นับ
     assert acy['ยอดคงเหลือ'] == 854 and acy['ยอดค้างเบิก'] == 0
     assert acy['ราคาต่อหน่วย'] == Decimal('1.6') and acy['มียอดตั้งต้น'] is True
 
@@ -98,9 +100,11 @@ def test_planner_hides_the_crutch_but_keeps_the_unreceived_drug(db):
     assert 'ยาจ่ายก่อนรับเข้า' in need and 'ไม้ค้ำยัน No.46' not in need
 
 
-def test_balance_ignores_older_unapproved_and_pre_anchor_documents(db):
+def test_balance_is_a_cumulative_ledger_like_hosxp(db):
+    """ยอดรับ = ยอดยกมา + เบิกเข้าทุกใบ (แม้เก่า) · ใบตัดจ่ายที่ยังไม่อนุมัติไม่ลดยอด · ราคาจากใบล่าสุด (ไม่ใช่ใบเก่า 9.9)"""
     acy = by_name(run(db, STOCK))['Acyclovir 400 mg']
-    assert acy['ยอดรับ'] == 1553                                      # ใบ manual ล่าสุดที่อนุมัติ (ไม่ใช่ 5 / 99999 / +999)
+    assert acy['ยอดรับ'] == 1653 and acy['ยอดคงเหลือ'] == 854
+    assert acy['มูลค่า'] == Decimal('1366.40')
 
 
 def test_planner_on_real_facts_gives_the_expected_plan(db):
@@ -112,7 +116,8 @@ def test_planner_on_real_facts_gives_the_expected_plan(db):
                    'Para 500': ('หมด', 100),                  # เป้าหมาย 59 → ปัดเป็นหน่วยบรรจุ 100
                    'Ceftriaxone 1G': ('ควรเบิก', 75),         # เป้าหมาย 233 − 172 = 61 → ปัดเป็นทวีคูณของ 25
                    'Omeprazole 20mg': ('เพียงพอ', 0), 'ORS': ('เพียงพอ', 0),
-                   'Acyclovir 400 mg': ('เกินคลัง', 0), 'เซรุ่มงูเห่า': ('ไม่มีการใช้', 0)}
+                   'Acyclovir 400 mg': ('เกินคลัง', 0), 'เซรุ่มงูเห่า': ('ไม่มีการใช้', 0),
+                   'Tramadol 50mg': ('เกินคลัง', 0)}
     assert rows['Acyclovir 400 mg']['มูลค่าคงคลัง'] == Decimal('1366.40')
     assert rows['ยาจ่ายก่อนรับเข้า']['หมายเหตุ'] == 'ยอดติดลบ (อาจจ่ายก่อนรับเข้าระบบ) | ไม่มียอดตั้งต้น | ไม่ทราบราคา'
 
@@ -129,9 +134,9 @@ def test_department_null_lists_every_department_on_separate_rows(db):
 
 
 def test_department_filter_excludes_other_departments(db):
-    rows = run(db, PLAN, department_id=2)
-    assert {r['ชื่อรายการ'] for r in rows} == {'Acyclovir 400 mg'}
-    assert rows[0]['ยอดคงเหลือ'] == 777
+    rows = by_name(run(db, PLAN, department_id=2))
+    assert set(rows) == {'Acyclovir 400 mg', 'Tramadol 50mg'}                  # Tramadol = รับเข้าอื่นของคลัง 2 เอง
+    assert rows['Acyclovir 400 mg']['ยอดคงเหลือ'] == 777 and rows['Tramadol 50mg']['ยอดคงเหลือ'] == 999
 
 
 def test_days_parameter_changes_the_usage_window(db):
@@ -152,7 +157,7 @@ def test_stock_screen_matches_plan_numbers(db):
     acy = stock['Acyclovir 400 mg']
     assert acy['ยอดคงเหลือ'] == 854 and acy['อัตราการใช้ (90 วัน)'] == 699
     assert acy['มูลค่า'] == Decimal('1366.40')
-    assert acy['ยอดรับ'] == 1553                        # export เดิม: Acyclovir ยอดรับ 1553
+    assert acy['ยอดรับ'] == 1653                        # ยอดยกมา 654 + เบิกเข้า 999
     assert acy['เฉลี่ยต่อเดือน'] == Decimal('233.0000') and acy['Max'] == Decimal('699.00') and acy['Min'] == Decimal('233.00')
     assert acy['ใช้ได้อีก (เดือน)'] == Decimal('3.665')
     assert stock['Omeprazole 20mg']['ยอดรับ'] == 1100 and stock['Omeprazole 20mg']['ยอดคงเหลือ'] == 500   # 900 + เบิกเข้า 200
@@ -175,10 +180,11 @@ def test_plan_facts_and_stock_screen_agree_for_every_item(db):
 def test_check_query_totals(db):
     rows = {r['ชนิด']: r for r in run(db, CHECK)}
     total = rows['== รวมทั้งคลัง ==']
-    assert total['จำนวนรายการ'] == 8 and total['รายการที่มีของ'] == 5          # Para หมดแล้ว · ยาจ่ายก่อนรับเข้า + ไม้ค้ำยันติดลบ (03 เทียบ export จึงไม่กรองชนิด)
-    assert total['มูลค่ารวม'] == Decimal('1366.40') + Decimal('516.00') + Decimal('1000.00') + Decimal('55.00') + Decimal('45000.00')
-    assert total['ยอดใช้รวม 90 วัน'] == 699 + 998 + 250 + 600 + 300 + 40 + 1
-    assert rows['วัสดุการแพทย์ทั่วไป']['จำนวนรายการ'] == 1 and rows['เวชภัณฑ์ยา']['จำนวนรายการ'] == 6
+    assert total['จำนวนรายการ'] == 9 and total['รายการที่มีของ'] == 6          # Para หมดแล้ว · ยาจ่ายก่อนรับเข้า + ไม้ค้ำยันติดลบ (03 เทียบ export จึงไม่กรองชนิด)
+    assert total['มูลค่ารวม'] == (Decimal('1366.40') + Decimal('516.00') + Decimal('1000.00') + Decimal('55.00') + Decimal('45000.00')
+                                  + Decimal('1110.00'))
+    assert total['ยอดใช้รวม 90 วัน'] == 699 + 998 + 250 + 600 + 300 + 40 + 1 + 150
+    assert rows['วัสดุการแพทย์ทั่วไป']['จำนวนรายการ'] == 1 and rows['เวชภัณฑ์ยา']['จำนวนรายการ'] == 7
 
 
 # ── ความปลอดภัยของการเชื่อมต่อ ───────────────────────────────────
@@ -194,7 +200,7 @@ def test_connection_is_read_only_and_writes_are_refused(db):
         with pytest.raises(Exception, match='read-only'):
             conn.execute('CREATE TEMP TABLE should_fail (x int)')
         conn.rollback()
-    assert h.fetch('SELECT count(*) AS n FROM stock_item')[0]['n'] == 9        # ข้อมูลไม่เปลี่ยน
+    assert h.fetch('SELECT count(*) AS n FROM stock_item')[0]['n'] == 10       # ข้อมูลไม่เปลี่ยน
 
 
 # ── ข้อมูลการจ่ายยังไม่ถึง 90 วัน (ระบบเพิ่งเริ่มบันทึก) ──────────────────────
@@ -271,8 +277,8 @@ def dept3(db, name):
 
 
 def test_movements_on_the_manual_document_day_are_counted(db):
-    """ตารางจ่ายมีแต่วันที่ ไม่มีเวลา → นับทั้งวันของวันที่ทำใบ (เดิมทิ้งทั้งวัน ทำให้ยอดสูงเกินเท่ายอดจ่ายหลังเวลาทำใบ)"""
-    assert dept3(db, PLAN)['Acyclovir 400 mg']['ยอดคงเหลือ'] == 220      # 200 + เบิกเข้า 50 − จ่าย 20 (วันเดียวกับใบ) − 10
+    """บัญชีสะสมไม่ขึ้นกับลำดับเวลาในวัน (ตารางจ่าย/ใบเบิกมีแต่วันที่) — เดิมนับจากใบ manual ล่าสุดแล้วผิดทั้งสองทาง"""
+    assert dept3(db, PLAN)['Acyclovir 400 mg']['ยอดคงเหลือ'] == 220      # 230 + เบิกเข้า 50 − ตัด 30 − จ่าย 20 − 10
     assert dept3(db, STOCK)['Acyclovir 400 mg']['ยอดคงเหลือ'] == 220
 
 
@@ -287,3 +293,49 @@ def test_manual_cut_for_patients_counts_as_usage_but_adjustment_does_not(db):
 def test_detail_weeks_include_manual_cuts_for_patients(db):
     rows = run(db, DETAIL, department_id=3, item_id=1)
     assert sum(r['จำนวน'] for r in rows if r['ส่วน'] == 'week') == 60    # ผลรวมรายสัปดาห์ = ยอดใช้บนการ์ด
+
+
+# ── บัญชีสะสม: ยอดยกมา / รับเข้าอื่น / หน่วยงานออกหน่วย (ADR 0005) ─────────────────
+def test_every_channel_of_the_ledger_for_tramadol(db):
+    """ยอดยกมา 500 + เบิกเข้า 200 + รับเข้าอื่น 25 − จ่าย 100 (แถวยังไม่ตัดสต็อก 7 ไม่นับ) − ใบปรับยอด 20 − หน่วยงานออกหน่วย 50"""
+    tra = by_name(run(db, STOCK))['Tramadol 50mg']
+    assert tra['ยอดรับ'] == 725 and tra['ยอดคงเหลือ'] == 555
+    assert tra['อัตราการใช้ (90 วัน)'] == 150                   # จ่าย 100 + หน่วยงานออกหน่วย 50 · ใบปรับยอดไม่ใช่การใช้
+    assert tra['มูลค่า'] == Decimal('1110.00')
+    plan = by_name(run(db, PLAN))['Tramadol 50mg']
+    assert (plan['ยอดคงเหลือ'], plan['ยอดใช้'], plan['ราคาต่อหน่วย']) == (555, 150, Decimal('2.0'))
+
+
+def test_outreach_unit_never_shows_as_its_own_department(db):
+    """ใบของหน่วยงานออกหน่วยนับเป็นของห้องจ่ายยา — ดูทุกคลังแล้วต้องไม่มีแถวของหน่วยนั้น (ติดลบ) แยกออกมา"""
+    rows = run(db, PLAN, department_id=None)
+    assert 'หน่วยงาน ออกหน่วย' not in {r['คลังย่อย'] for r in rows}
+    tra = [r for r in rows if r['ชื่อรายการ'] == 'Tramadol 50mg']
+    assert {r['คลังย่อย']: r['ยอดคงเหลือ'] for r in tra} == {'ห้องจ่ายยา': 555, 'กลุ่มงานการพยาบาล': 999}   # ไม่ปนข้ามคลัง
+
+
+def test_outreach_can_be_turned_off(db):
+    tra = by_name(run(db, STOCK, outreach_department_id=None))['Tramadol 50mg']
+    assert tra['ยอดคงเหลือ'] == 605 and tra['อัตราการใช้ (90 วัน)'] == 100
+
+
+def test_without_opening_stock_the_balance_is_lower_by_exactly_that_amount(db):
+    """รันใน Navicat (ไม่มียอดยกมา) → ต่ำกว่าเท่ายอดยกมาพอดี ส่วนอื่นไม่เปลี่ยน"""
+    with_open = by_name(run(db, STOCK))
+    none = by_name(run(db, STOCK, open_dept=None, open_item=None, open_qty=None))
+    assert none['Tramadol 50mg']['ยอดคงเหลือ'] == 55 and none['Tramadol 50mg']['ยอดรับ'] == 225
+    assert none['Acyclovir 400 mg']['ยอดคงเหลือ'] == with_open['Acyclovir 400 mg']['ยอดคงเหลือ'] - 654
+    assert 'เซรุ่มงูเห่า' not in none                          # ไม่มีการเคลื่อนไหว ยอดยกมาอย่างเดียว
+
+
+def test_receipts_query_gives_what_the_opening_stock_is_measured_against(db):
+    rows = {r['ชื่อรายการ']: r for r in run(db, '05_ยอดรับสะสม', department_id=1)}
+    assert len(rows) == 10                                       # ทุกรายการใน stock_item
+    assert (rows['Tramadol 50mg']['เบิกเข้า'], rows['Tramadol 50mg']['รับเข้าอื่น']) == (200, 25)
+    assert (rows['Acyclovir 400 mg']['เบิกเข้า'], rows['Acyclovir 400 mg']['รับเข้าอื่น']) == (999, 0)   # ใบยกเลิกไม่นับ
+    assert rows['เซรุ่มงูเห่า']['เบิกเข้า'] == 0
+
+
+def test_detail_weeks_include_outreach_but_not_unposted_dispensing(db):
+    rows = run(db, DETAIL, department_id=1, item_id=10)
+    assert sum(r['จำนวน'] for r in rows if r['ส่วน'] == 'week') == 150

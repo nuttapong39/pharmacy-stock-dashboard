@@ -22,7 +22,13 @@
    sudo -u stockdash bash deploy/smoke_after_deploy.sh http://stock-dash.example.local
    ```
    ถ้าแก้ไฟล์ใน `deploy/` (service/nginx) ต้อง `cp` ไปที่ `/etc/...` เอง แล้ว `daemon-reload` / `nginx -t && systemctl reload nginx` (nginx ใช้ร่วมกับระบบอื่น: reload เท่านั้น)
-3. SQL ที่ส่งไปฐาน WIN874 ต้องมีเฉพาะอักขระที่ cp874 รองรับ — `sqlfiles.py` เปลี่ยนอักขระที่ไม่รองรับในคอมเมนต์เป็น `?` และปฏิเสธถ้าอยู่ในตัว SQL (ข้อความผิดจะบอกไฟล์และบรรทัด)
+3. **ครั้งแรกของยอดคงเหลือแบบบัญชีสะสม (ADR 0005)** — ทำตามลำดับนี้ ไม่อย่างนั้นหน้า Dashboard จะติดต่อ HOSxP ไม่ได้:
+   1. ก่อน deploy: DBA รัน `GRANT SELECT ON stock_dep_donation, stock_dep_donation_list TO dash_ro;` บน master (ดูท้าย `deploy/create_dash_ro.sql`)
+      แล้วตรวจด้วย `sudo -u stockdash .venv/bin/python manage.py check-hosxp` (ต้องขึ้น OK ทั้ง 2 ตาราง)
+   2. deploy ตามข้อ 2
+   3. ตั้งยอดยกมาทันที: ห้องยา export หน้าคลังย่อยจาก HOSxP → หน้า "เทียบยอดกับ HOSxP" ติ๊ก "ตั้งยอดยกมาจากไฟล์นี้ก่อนเทียบ" แล้วอัปโหลด
+      (หรือบนเซิร์ฟเวอร์: `sudo -u stockdash .venv/bin/python manage.py set-opening <ไฟล์> <login>`) — ก่อนตั้ง ยอดคงเหลือจะต่ำกว่า HOSxP เท่ายอดยกมา
+4. SQL ที่ส่งไปฐาน WIN874 ต้องมีเฉพาะอักขระที่ cp874 รองรับ — `sqlfiles.py` เปลี่ยนอักขระที่ไม่รองรับในคอมเมนต์เป็น `?` และปฏิเสธถ้าอยู่ในตัว SQL (ข้อความผิดจะบอกไฟล์และบรรทัด)
 
 ## อัปเดตด้วยคำสั่งเดียว (ใช้ได้เมื่อมี git remote แล้ว)
 ที่เครื่องพัฒนา ติด tag แล้ว push:

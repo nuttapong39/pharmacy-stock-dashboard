@@ -11,7 +11,7 @@
 --  ใช้ CTE ชุดเดียวกับ 01_THOSxPInventoryStockDepartmentI.sql (ถ้าแก้ตรรกะยอดคงเหลือ/ค้างเบิก ต้องแก้ทั้ง 01 02 และ 03)
 --  นิยามคำทั้งหมดอยู่ใน CONTEXT.md
 --
---  ยอดใช้ = จ่ายผู้ป่วย + ตัดจ่ายด้วยมือ (เหตุผล 3) ย้อนหลัง days วัน · จำนวนวันที่มีข้อมูล = นับจากวันจ่ายแรกของคลังนั้น ไม่เกิน days
+--  ยอดใช้ = จ่ายผู้ป่วย + ตัดจ่ายด้วยมือ (เหตุผล 3 และทุกใบของหน่วยงานออกหน่วย) ย้อนหลัง days วัน · จำนวนวันที่มีข้อมูล = นับจากวันจ่ายแรกของคลังนั้น ไม่เกิน days
 --  (ระบบเริ่มบันทึกการจ่าย 16 ต.ค. 2569 — หารด้วย 90 ตรง ๆ จะต่ำกว่าจริง)
 -- =====================================================================================
 
@@ -20,88 +20,120 @@ WITH params AS (
     SELECT 1::int         AS department_id,     -- ⚙️ NULL = ทุกคลังย่อย
            90::int        AS days,              -- ⚙️
            1::int         AS drug_type,         -- ⚙️ รหัสชนิดรายการที่เป็น "ยา" (stock_item.item_type)
-           NULL::date     AS data_start         -- ⚙️ วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (NULL = ทุกวันที่มี) — ก่อนวันนี้ไม่นับเป็นยอดใช้
+           NULL::date     AS data_start, -- ⚙️ วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (NULL = ทุกวันที่มี) — ก่อนวันนี้ไม่นับเป็นยอดใช้
+           47::int         AS outreach_department_id,   -- ⚙️ หน่วยงาน ออกหน่วย: ใบตัดจ่ายด้วยมือของหน่วยนี้หักจากคลังแม่ (NULL = ไม่มี)
+           1::int          AS outreach_parent_id,       -- ⚙️ คลังแม่ของหน่วยงานออกหน่วย
+           NULL::int[]     AS open_dept,                -- ยอดยกมา: แอปส่งจากหน้า "เทียบยอดกับ HOSxP" (Navicat = NULL ไม่มียอดยกมา)
+           NULL::int[]     AS open_item,
+           NULL::numeric[] AS open_qty
     -- params:end
 ),
 
 -- ───────────── ชุด CTE เดียวกับไฟล์ 01 ─────────────
--- ยอดคงเหลือ = ยอดหลังตัดจ่ายในใบ manual ล่าสุดของคลังย่อย (difference_qty)
---             + เบิกเข้าหลังวันนั้น (stock_draw_item) − จ่ายผู้ป่วยหลังวันนั้น (stock_opitemrece)
--- ฐานข้อมูลนี้ไม่มีตารางยอดสำเร็จรูปหรือยอดรายล็อต (ผลสำรวจ docs/discovery รอบ 5–10)
+-- ยอดคงเหลือ = บัญชีสะสมแบบเดียวกับหน้าจอคลังย่อยของ HOSxP (ADR 0005 · ยืนยันกับ export 29 พ.ย. 2569):
+--   ยอดรับ     = ยอดยกมา + เบิกเข้า (stock_draw) + รับเข้าอื่น (stock_dep_donation เช่น บริจาค/รับคืน)
+--   ยอดคงเหลือ = ยอดรับ - จ่ายผู้ป่วย (sp_status = 'Y') - ใบตัดจ่ายด้วยมือที่อนุมัติ (ทุกเหตุผล)
+--                - ใบตัดจ่ายด้วยมือของหน่วยงานออกหน่วย (หักจากคลังแม่)
+-- รวมทุกรายการตั้งแต่เริ่มระบบ ไม่ขึ้นกับลำดับเวลาในวัน (ตารางจ่าย/ใบเบิกมีแต่วันที่ ไม่มีเวลา)
 -- ติดลบได้ = จ่ายผู้ป่วยก่อนบันทึกรับเข้าระบบ (ไม่ปรับเป็น 0 เอง)
-anchor AS (
-    SELECT DISTINCT ON (h.department_id, mi.item_id)
-           h.department_id, mi.item_id,
-           h.draw_date       AS anchor_date,
-           mi.difference_qty AS base_qty,
-           mi.unit_price
-    FROM stock_manual_item mi
-    JOIN stock_manual_head h ON h.stock_manual_id = mi.stock_manual_id
-    CROSS JOIN params p
-    WHERE (p.department_id IS NULL OR h.department_id = p.department_id)
-      AND h.approve = 'Y'
-    ORDER BY h.department_id, mi.item_id, h.draw_date DESC, mi.stock_manual_id DESC
+opening AS (   -- ยอดยกมา: ยอดที่มีก่อนเริ่มบันทึกในระบบ ไม่มีในตารางใดของ HOSxP - แอปตั้งจากไฟล์ export (รันใน Navicat = ไม่มี)
+    SELECT o.dep AS department_id, o.item AS item_id, sum(o.qty)::numeric AS qty
+    FROM params p
+    CROSS JOIN LATERAL unnest(p.open_dept, p.open_item, p.open_qty) AS o(dep, item, qty)
+    WHERE (p.department_id IS NULL OR o.dep = p.department_id)
+    GROUP BY 1, 2
 ),
--- นับทั้งวันของวันที่ทำใบ (>=): ตารางจ่าย/ใบเบิกมีแต่วันที่ ไม่มีเวลา ส่วน HOSxP นับต่อจากเวลาที่ทำใบ
--- ถ้าไม่นับทั้งวัน ยอดจ่ายหลังเวลาทำใบจะหายไป (เทียบ export 27 พ.ย. 2569: Amlodipine สูงเกิน 4,293)
--- การจ่ายก่อนเวลาทำใบในวันเดียวกันจะถูกหักซ้ำเล็กน้อย - ผิดน้อยกว่ามาก
 draw_in AS (
     SELECT dr.department_id, di.item_id, sum(di.draw_qty)::numeric AS qty
     FROM stock_draw_item di
     JOIN stock_draw dr ON dr.stock_draw_id = di.stock_draw_id
-    LEFT JOIN anchor a ON a.department_id = dr.department_id AND a.item_id = di.item_id
     CROSS JOIN params p
     WHERE (p.department_id IS NULL OR dr.department_id = p.department_id)
       AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
-      AND dr.stock_draw_date >= COALESCE(a.anchor_date, DATE '1900-01-01')
+    GROUP BY 1, 2
+),
+donation_in AS (
+    SELECT dn.department_id, dl.item_id, sum(dl.qty)::numeric AS qty
+    FROM stock_dep_donation_list dl
+    JOIN stock_dep_donation dn ON dn.stock_dep_donation_id = dl.stock_dep_donation_id
+    CROSS JOIN params p
+    WHERE (p.department_id IS NULL OR dn.department_id = p.department_id)
     GROUP BY 1, 2
 ),
 disp_out AS (
     SELECT o.department_id, o.item_id, sum(o.qty)::numeric AS qty
     FROM stock_opitemrece o
-    LEFT JOIN anchor a ON a.department_id = o.department_id AND a.item_id = o.item_id
     CROSS JOIN params p
     WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
-      AND o.request_date >= COALESCE(a.anchor_date, DATE '1900-01-01')
+      AND o.sp_status = 'Y'
     GROUP BY 1, 2
 ),
+manual_doc AS (   -- ใบตัดจ่ายด้วยมือที่อนุมัติ · ใบของหน่วยงานออกหน่วยนับเป็นของคลังแม่
+    SELECT CASE WHEN h.department_id = p.outreach_department_id THEN p.outreach_parent_id
+                ELSE h.department_id END                            AS department_id,
+           COALESCE(h.department_id = p.outreach_department_id, false) AS outreach,
+           h.stock_manual_reason_id                                 AS reason_id,
+           h.draw_date, mi.stock_manual_id, mi.item_id, mi.item_qty, mi.unit_price
+    FROM stock_manual_item mi
+    JOIN stock_manual_head h ON h.stock_manual_id = mi.stock_manual_id
+    CROSS JOIN params p
+    WHERE h.approve = 'Y'
+      AND (p.department_id IS NULL OR h.department_id = p.department_id
+           OR (h.department_id = p.outreach_department_id AND p.outreach_parent_id = p.department_id))
+),
+manual_out AS (
+    SELECT department_id, item_id, sum(item_qty)::numeric AS qty
+    FROM manual_doc
+    GROUP BY 1, 2
+),
+price AS (   -- ราคาต่อหน่วยจากใบตัดจ่ายด้วยมือล่าสุดของคลังนั้น (ไม่มี = ไม่ทราบราคา)
+    SELECT DISTINCT ON (department_id, item_id) department_id, item_id, unit_price
+    FROM manual_doc
+    WHERE NOT outreach
+    ORDER BY department_id, item_id, draw_date DESC, stock_manual_id DESC
+),
 bal_keys AS (
-    SELECT department_id, item_id FROM anchor
+    SELECT department_id, item_id FROM opening
     UNION SELECT department_id, item_id FROM draw_in
+    UNION SELECT department_id, item_id FROM donation_in
     UNION SELECT department_id, item_id FROM disp_out
+    UNION SELECT department_id, item_id FROM manual_out
 ),
 bal AS (
     SELECT k.department_id, k.item_id,
-           COALESCE(a.base_qty, 0) + COALESCE(r.qty, 0)                        AS recv_qty,   -- ยอดตั้งต้น + เบิกเข้า
-           COALESCE(a.base_qty, 0) + COALESCE(r.qty, 0) - COALESCE(d.qty, 0)   AS left_qty,
-           GREATEST(COALESCE(a.base_qty, 0) + COALESCE(r.qty, 0) - COALESCE(d.qty, 0), 0)
-               * COALESCE(a.unit_price, 0)                                     AS left_value,
-           (a.item_id IS NOT NULL)                                             AS has_base
+           COALESCE(op.qty, 0) + COALESCE(r.qty, 0) + COALESCE(dn.qty, 0)         AS recv_qty,
+           COALESCE(op.qty, 0) + COALESCE(r.qty, 0) + COALESCE(dn.qty, 0)
+               - COALESCE(d.qty, 0) - COALESCE(m.qty, 0)                          AS left_qty,
+           GREATEST(COALESCE(op.qty, 0) + COALESCE(r.qty, 0) + COALESCE(dn.qty, 0)
+                    - COALESCE(d.qty, 0) - COALESCE(m.qty, 0), 0) * COALESCE(pr.unit_price, 0) AS left_value,
+           (op.item_id IS NOT NULL OR r.item_id IS NOT NULL OR dn.item_id IS NOT NULL) AS has_base   -- มียอดยกมาหรือเคยรับเข้า
     FROM bal_keys k
-    LEFT JOIN anchor  a ON a.department_id = k.department_id AND a.item_id = k.item_id
-    LEFT JOIN draw_in r ON r.department_id = k.department_id AND r.item_id = k.item_id
-    LEFT JOIN disp_out d ON d.department_id = k.department_id AND d.item_id = k.item_id
+    LEFT JOIN opening     op ON op.department_id = k.department_id AND op.item_id = k.item_id
+    LEFT JOIN draw_in     r  ON r.department_id  = k.department_id AND r.item_id  = k.item_id
+    LEFT JOIN donation_in dn ON dn.department_id = k.department_id AND dn.item_id = k.item_id
+    LEFT JOIN disp_out    d  ON d.department_id  = k.department_id AND d.item_id  = k.item_id
+    LEFT JOIN manual_out  m  ON m.department_id  = k.department_id AND m.item_id  = k.item_id
+    LEFT JOIN price       pr ON pr.department_id = k.department_id AND pr.item_id = k.item_id
 ),
 dispense AS (
     SELECT o.department_id, o.item_id, sum(o.qty)::numeric AS qty
     FROM stock_opitemrece o
     CROSS JOIN params p
     WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
+      AND o.sp_status = 'Y'
       AND o.request_date >= current_date - p.days
       AND (p.data_start IS NULL OR o.request_date >= p.data_start)   -- ก่อนเริ่มใช้ระบบจริงไม่นับเป็นยอดใช้
     GROUP BY 1, 2
 ),
--- จ่ายออก: ตัดจ่ายด้วยมือ เหตุผล 3 = จ่ายให้กับผู้ป่วย (ใบอื่น เช่น 4 ปรับยอด/คืนยา ลดยอดคงเหลือแต่ไม่ใช่การใช้)
+-- ยอดใช้จากใบตัดจ่ายด้วยมือ: เหตุผล 3 = จ่ายให้กับผู้ป่วย + ทุกใบของหน่วยงานออกหน่วย (ใช้ยาของคลังแม่)
+-- เหตุผลอื่น (เช่น 4 ปรับยอด/คืนยา) ลดยอดคงเหลือแต่ไม่ใช่การใช้
 manual_use AS (
-    SELECT h.department_id, mi.item_id, sum(mi.item_qty)::numeric AS qty
-    FROM stock_manual_item mi
-    JOIN stock_manual_head h ON h.stock_manual_id = mi.stock_manual_id
+    SELECT md.department_id, md.item_id, sum(md.item_qty)::numeric AS qty
+    FROM manual_doc md
     CROSS JOIN params p
-    WHERE (p.department_id IS NULL OR h.department_id = p.department_id)
-      AND h.approve = 'Y'
-      AND h.stock_manual_reason_id = 3
-      AND h.draw_date >= current_date - p.days
-      AND (p.data_start IS NULL OR h.draw_date >= p.data_start)
+    WHERE (md.reason_id = 3 OR md.outreach)
+      AND md.draw_date >= current_date - p.days
+      AND (p.data_start IS NULL OR md.draw_date >= p.data_start)
     GROUP BY 1, 2
 ),
 usage AS (
@@ -150,15 +182,10 @@ pack AS (   -- ขนาดบรรจุ (หน่วยย่อยต่อ
     WHERE sl.stock_package_qty > 0 AND sl.stock_subdraw_qty > 0
     ORDER BY sl.item_id, sd.stock_subdraw_date DESC, sl.stock_subdraw_list_id DESC
 ),
-received AS (   -- เคยรับเข้าคลังย่อย = มีใบ manual ที่อนุมัติ หรือเคยเบิกเข้า (ไม่จำกัดวันที่)
-    SELECT department_id, item_id FROM anchor
+received AS (   -- เคยรับเข้าคลังย่อย = มียอดยกมา/เบิกเข้า/รับเข้าอื่น หรือมีใบตัดจ่ายด้วยมือ (ไม่จำกัดวันที่)
+    SELECT department_id, item_id FROM bal WHERE has_base
     UNION
-    SELECT dr.department_id, di.item_id
-    FROM stock_draw_item di
-    JOIN stock_draw dr ON dr.stock_draw_id = di.stock_draw_id
-    CROSS JOIN params p
-    WHERE (p.department_id IS NULL OR dr.department_id = p.department_id)
-      AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
+    SELECT department_id, item_id FROM price
 ),
 keys AS (
     SELECT department_id, item_id FROM bal WHERE left_qty <> 0
@@ -177,7 +204,7 @@ base AS (
            t.item_type_name,
            COALESCE(b.left_qty, 0)      AS left_qty,
            COALESCE(b.has_base, false)  AS has_base,
-           a.unit_price                 AS unit_price,        -- ราคาต่อหน่วยจากใบ manual ล่าสุดที่อนุมัติ (ไม่มี = ไม่ทราบราคา)
+           pr.unit_price                AS unit_price,        -- ราคาต่อหน่วยจากใบตัดจ่ายด้วยมือล่าสุด (ไม่มี = ไม่ทราบราคา)
            COALESCE(pd.pending_qty, 0)  AS pending_qty,
            COALESCE(u.used_qty, 0)      AS used_qty,
            COALESCE(ds.data_days, p.days) AS data_days,
@@ -190,7 +217,7 @@ base AS (
     LEFT JOIN stock_item_type t   ON t.item_type = si.item_type
     LEFT JOIN stock_department d  ON d.department_id = k.department_id
     LEFT JOIN bal b               ON b.department_id = k.department_id AND b.item_id = k.item_id
-    LEFT JOIN anchor a            ON a.department_id = k.department_id AND a.item_id = k.item_id
+    LEFT JOIN price pr            ON pr.department_id = k.department_id AND pr.item_id = k.item_id
     LEFT JOIN usage u             ON u.department_id = k.department_id AND u.item_id = k.item_id
     LEFT JOIN pending pd          ON pd.department_id = k.department_id AND pd.item_id = k.item_id
     LEFT JOIN received rc         ON rc.department_id = k.department_id AND rc.item_id = k.item_id

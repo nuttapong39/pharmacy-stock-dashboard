@@ -19,7 +19,8 @@ GRANT USAGE ON SCHEMA public TO dash_ro;
 -- 3) สิทธิ์ SELECT เฉพาะตารางที่แอปอ่าน (ไม่มี INSERT/UPDATE/DELETE)
 GRANT SELECT ON stock_department, stock_item, stock_item_type, stock_item_unit,
                 stock_draw, stock_draw_item, stock_manual_head, stock_manual_item, stock_opitemrece,
-                stock_subdraw, stock_subdraw_list TO dash_ro;
+                stock_subdraw, stock_subdraw_list,
+                stock_dep_donation, stock_dep_donation_list TO dash_ro;      -- รับเข้าอื่น (ADR 0005)
 
 -- 4) ตาราง officer: เฉพาะคอลัมน์ที่ใช้ตรวจ login (ไม่ให้อ่านคอลัมน์อื่นของบัญชีผู้ใช้)
 GRANT SELECT (officer_login_name, officer_name, officer_login_password,
@@ -33,3 +34,10 @@ SELECT rolname, rolcanlogin, rolconfig FROM pg_roles WHERE rolname = 'dash_ro';
 -- เซิร์ฟเวอร์ไว้อยู่ ถ้าขึ้น "no pg_hba.conf entry" ค่อยเพิ่มบรรทัด:
 --   host  <ชื่อฐานข้อมูล>  dash_ro  <IP เซิร์ฟเวอร์แดชบอร์ด>/32  scram-sha-256   (หรือ md5 ตามที่ รพ. ใช้)
 -- แล้ว reload:  SELECT pg_reload_conf();
+
+-- ── เพิ่มสิทธิ์ภายหลัง (role มีอยู่แล้ว — รันเฉพาะบล็อกนี้บน master) ─────────────────────
+-- 2569-11-29 ยอดคงเหลือแบบบัญชีสะสม (ADR 0005): ต้องอ่าน "รับเข้าอื่น" (บริจาค/รับคืนยา) ก่อน deploy เวอร์ชันนี้
+--   GRANT SELECT ON stock_dep_donation, stock_dep_donation_list TO dash_ro;
+-- ตรวจ (ต้องได้ 2 แถว):
+--   SELECT table_name FROM information_schema.table_privileges
+--   WHERE grantee = 'dash_ro' AND table_name IN ('stock_dep_donation', 'stock_dep_donation_list');

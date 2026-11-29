@@ -76,6 +76,8 @@ class FakeHosxp:
         self.stock_text = queries[data_mod.STOCK_QUERY].text
         self.detail_text = queries[data_mod.DETAIL_QUERY].text
         self.detail_rows = []
+        self.receipt_text = queries['05_ยอดรับสะสม'].text
+        self.receipt_rows = []                    # sql/05 (ตั้งยอดยกมา)
         self.fact_rows = fact_rows if fact_rows is not None else [fact_row()]
         self.stock_rows = stock_rows if stock_rows is not None else [stock_row()]
         # login → {'name', 'password' (ไม่เข้ารหัส), 'md5', 'active'}
@@ -97,6 +99,8 @@ class FakeHosxp:
             return list(self.stock_rows)
         if sql == self.detail_text:
             return list(self.detail_rows)
+        if sql == self.receipt_text:
+            return list(self.receipt_rows)
         if 'ILIKE' in sql:                                   # ค้นหา officer (หน้าสิทธิ์ผู้ใช้): pattern = %คำค้น% (escape \ % _)
             needle = _unlike((params or {}).get('q', ''))
             return [{'login': k, 'name': o['name']} for k, o in sorted(self.officers.items())

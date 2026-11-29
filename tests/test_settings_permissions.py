@@ -253,3 +253,47 @@ def test_too_large_upload_stays_on_the_compare_page_with_a_message(app, admin, v
     r = upload(viewer, b'x' * 5000)
     html = r.get_data(as_text=True)
     assert r.status_code == 413 and 'ไฟล์ใหญ่เกินไป' in html and 'enctype="multipart/form-data"' in html
+
+
+# ── ยอดยกมา (ADR 0005) ──────────────────────────────────────────
+def upload_opening(client, data, headers=ORIGIN):
+    import io
+    return client.post('/compare', data={'file': (io.BytesIO(data), 'export.xlsx'), 'set_opening': '1'},
+                       headers=headers, content_type='multipart/form-data')
+
+
+def receipt(item_id, name, draw=0, other=0):
+    return {'รหัสรายการ': item_id, 'ชื่อรายการ': name, 'เบิกเข้า': draw, 'รับเข้าอื่น': other}
+
+
+def test_admin_sets_opening_stock_from_the_export_and_it_reaches_the_sql(app, admin, fake):
+    import opening
+    admin.post('/settings', data=form(compare_page='1'), headers=ORIGIN)
+    assert 'ตั้งยอดยกมาจากไฟล์นี้' in admin.get('/compare').get_data(as_text=True)
+    assert 'ยังไม่เคยตั้ง' in admin.get('/compare').get_data(as_text=True)
+    fake.receipt_rows = [receipt(599, 'Acyclovir 400 mg', draw=1000, other=3), receipt(600, 'อื่น')]
+    r = upload_opening(admin, ACY_EXPORT)                                       # ยอดรับในไฟล์ 1553
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'ตั้งยอดยกมา 1 รายการ' in html and 'admin1' in html
+    settings = ext(app)['settings']
+    assert opening.params(settings.app_db_path) == {'open_dept': [1], 'open_item': [599], 'open_qty': [550]}
+    assert fake.calls[-1][1]['open_item'] == [599]                              # query ยอดคงเหลือหลังตั้ง ส่งยอดยกมาเข้าไปแล้ว
+
+
+def test_a_plain_officer_cannot_set_opening_stock(app, admin, viewer, fake):
+    import opening
+    admin.post('/settings', data=form(compare_page='1'), headers=ORIGIN)
+    assert 'ตั้งยอดยกมาจากไฟล์นี้' not in viewer.get('/compare').get_data(as_text=True)
+    fake.receipt_rows = [receipt(599, 'Acyclovir 400 mg')]
+    assert upload_opening(viewer, ACY_EXPORT).status_code == 403
+    assert opening.params(ext(app)['settings'].app_db_path)['open_item'] is None
+
+
+def test_setting_opening_from_a_file_without_receipts_is_refused(app, admin, fake):
+    import opening
+    admin.post('/settings', data=form(compare_page='1'), headers=ORIGIN)
+    fake.receipt_rows = [receipt(599, 'Acyclovir 400 mg', draw=1000)]
+    no_recv = xlsx_bytes([[1, 'Acyclovir 400 mg', 'tablet', 'เวชภัณฑ์ยา', None, 800, 1280, 699]])
+    r = upload_opening(admin, no_recv)
+    assert r.status_code == 400 and 'ตั้งยอดยกมาไม่ได้' in r.get_data(as_text=True)
+    assert opening.params(ext(app)['settings'].app_db_path)['open_item'] is None

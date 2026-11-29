@@ -38,7 +38,7 @@ CREATE TABLE stock_draw_item (
     stock_subdraw_list_id  integer
 );
 
--- ยอดตั้งต้นของคลังย่อย: ใบ manual (ตัดจ่ายด้วยมือ) — difference_qty = ยอดหลังตัดจ่าย (ผลสำรวจรอบ 8–10)
+-- ใบตัดจ่ายด้วยมือ: item_qty ลดยอดคงเหลือทุกเหตุผล (ADR 0005) · unit_price = ราคาต่อหน่วย
 CREATE TABLE stock_manual_head (
     stock_manual_id integer PRIMARY KEY,
     department_id   integer,
@@ -62,7 +62,22 @@ CREATE TABLE stock_opitemrece (
     department_id       integer,
     item_id             integer,
     qty                 numeric,
-    request_date        date
+    request_date        date,
+    sp_status           char(1) DEFAULT 'Y'   -- 'Y' = ตัดสต็อกแล้ว (HOSxP นับเฉพาะ Y)
+);
+
+-- รับเข้าอื่นของคลังย่อย (บริจาค/รับคืน) — ส่วนหนึ่งของยอดรับ (ADR 0005)
+CREATE TABLE stock_dep_donation (
+    stock_dep_donation_id   integer PRIMARY KEY,
+    stock_dep_donation_date date,
+    department_id           integer
+);
+
+CREATE TABLE stock_dep_donation_list (
+    stock_dep_donation_list_id integer PRIMARY KEY,
+    stock_dep_donation_id      integer,
+    item_id                    integer,
+    qty                        integer
 );
 
 CREATE TABLE stock_subdraw (

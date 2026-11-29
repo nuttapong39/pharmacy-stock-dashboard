@@ -63,6 +63,8 @@ class Settings:
     data_start: 'date | None'           # วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ — ก่อนหน้านี้ไม่นับเป็นยอดใช้/วันที่มีข้อมูล
     min_months: Decimal
     max_months: Decimal
+    outreach_department_id: 'int | None'   # หน่วยงานออกหน่วย: ใบตัดจ่ายด้วยมือของหน่วยนี้หักจากคลังแม่ (ADR 0005)
+    outreach_parent_id: int
     plan_cycle_weeks: Decimal          # ค่าเริ่มต้นของ "ค่ามาตรฐาน" การวางแผนเบิก (หน้าตั้งค่าแก้ทับได้)
     plan_reserve_weeks: Decimal
     plan_overstock_weeks: Decimal
@@ -85,6 +87,8 @@ class Settings:
             'data_start': self.data_start,
             'min_months': self.min_months,
             'max_months': self.max_months,
+            'outreach_department_id': self.outreach_department_id,
+            'outreach_parent_id': self.outreach_parent_id,
         }
 
     def hosxp_conninfo(self):
@@ -119,6 +123,8 @@ def load(env=None, dotenv_path=None):
         data_start=_opt_date(env, 'DATA_START_DATE'),
         min_months=_dec(env, 'MIN_MONTHS', '1'),
         max_months=_dec(env, 'MAX_MONTHS', '3'),
+        outreach_department_id=_opt_int(env, 'OUTREACH_DEPARTMENT_ID', 47),
+        outreach_parent_id=_int(env, 'OUTREACH_PARENT_ID', 1),
         plan_cycle_weeks=_dec(env, 'PLAN_CYCLE_WEEKS', '2'),
         plan_reserve_weeks=_dec(env, 'PLAN_RESERVE_WEEKS', '1'),
         plan_overstock_weeks=_dec(env, 'PLAN_OVERSTOCK_WEEKS', '13'),

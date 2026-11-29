@@ -1,6 +1,6 @@
 """SQLite ของแอปเอง — แอปไม่เขียนอะไรลง HOSxP (ADR 0001)
 
-เก็บ: นับรหัสผิดต่อ IP · ค่ามาตรฐานการวางแผนเบิก + ประวัติ · สิทธิ์ผู้ใช้ + ประวัติ (ADR 0004)
+เก็บ: นับรหัสผิดต่อ IP · ค่ามาตรฐานการวางแผนเบิก + ประวัติ · สิทธิ์ผู้ใช้ + ประวัติ (ADR 0004) · ยอดยกมา (ADR 0005)
 """
 import sqlite3
 from pathlib import Path
@@ -42,6 +42,21 @@ SCHEMA = (
            new_role   TEXT,
            changed_by TEXT NOT NULL,
            changed_at REAL NOT NULL)""",
+    # ยอดยกมาของคลังย่อย (ADR 0005) — qty เก็บเป็นข้อความเพื่อไม่ให้ทศนิยมเพี้ยน
+    """CREATE TABLE IF NOT EXISTS opening_stock (
+           department_id INTEGER NOT NULL,
+           item_id       INTEGER NOT NULL,
+           item_name     TEXT    NOT NULL,
+           qty           TEXT    NOT NULL,
+           PRIMARY KEY (department_id, item_id))""",
+    """CREATE TABLE IF NOT EXISTS opening_stock_log (
+           id            INTEGER PRIMARY KEY AUTOINCREMENT,
+           department_id INTEGER NOT NULL,
+           source        TEXT    NOT NULL,
+           items         INTEGER NOT NULL,
+           total         TEXT    NOT NULL,
+           set_by        TEXT    NOT NULL,
+           set_at        REAL    NOT NULL)""",
 )
 
 

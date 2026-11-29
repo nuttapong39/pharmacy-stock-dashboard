@@ -10,7 +10,7 @@
 --     data_start    : วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (ต้องตรงกับ 02)
 --
 --  ผลลัพธ์ 3 ส่วนในตารางเดียว (คอลัมน์ "ส่วน"):
---     week    : ยอดใช้รายสัปดาห์ (จ่ายผู้ป่วย + ตัดจ่ายด้วยมือ เหตุผล 3 - นิยามเดียวกับ usage ของ 01/02) (เริ่มวันจันทร์) ไม่เกิน 13 สัปดาห์ นับจากสัปดาห์ที่คลังนี้เริ่มบันทึกการจ่าย
+--     week    : ยอดใช้รายสัปดาห์ (จ่ายผู้ป่วย + ตัดจ่ายด้วยมือ เหตุผล 3 และของหน่วยงานออกหน่วย - นิยามเดียวกับ usage ของ 01/02) (เริ่มวันจันทร์) ไม่เกิน 13 สัปดาห์ นับจากสัปดาห์ที่คลังนี้เริ่มบันทึกการจ่าย
 --               สัปดาห์ที่ไม่มีการจ่ายแสดงเป็น 0 · สัปดาห์ปัจจุบันยังไม่ครบ
 --     pending : ใบเบิกที่ยังค้าง (นิยามเดียวกับ CTE pending ของ 01/02 — ถ้าแก้ต้องแก้ทุกไฟล์)
 --     receipt : เบิกเข้าคลังย่อย 3 ครั้งล่าสุด (ไม่นับใบที่ยกเลิก)
@@ -22,7 +22,9 @@ WITH params AS (
     SELECT 1::int  AS department_id,   -- ⚙️
            0::int  AS item_id,         -- ⚙️
            90::int AS days,            -- ⚙️
-           NULL::date AS data_start    -- ⚙️ ต้องตรงกับ 02 (.env DATA_START_DATE)
+           NULL::date AS data_start,   -- ⚙️ ต้องตรงกับ 02 (.env DATA_START_DATE)
+           47::int AS outreach_department_id,   -- ⚙️ ต้องตรงกับ 02 (หน่วยงาน ออกหน่วย)
+           1::int  AS outreach_parent_id        -- ⚙️ ต้องตรงกับ 02
     -- params:end
 ),
 first_use AS (   -- วันที่คลังนี้เริ่มบันทึกการจ่าย (ระบบเริ่ม 16 ต.ค. 2569) — ไม่แสดงสัปดาห์ก่อนหน้านั้น
@@ -46,14 +48,16 @@ used AS (
     FROM stock_opitemrece o
     CROSS JOIN params p
     WHERE o.department_id = p.department_id AND o.item_id = p.item_id
+      AND o.sp_status = 'Y'
       AND (p.data_start IS NULL OR o.request_date >= p.data_start)   -- เหมือน dispense ของ 02
     UNION ALL
     SELECT h.draw_date, mi.item_qty
     FROM stock_manual_item mi
     JOIN stock_manual_head h ON h.stock_manual_id = mi.stock_manual_id
     CROSS JOIN params p
-    WHERE h.department_id = p.department_id AND mi.item_id = p.item_id
-      AND h.approve = 'Y' AND h.stock_manual_reason_id = 3
+    WHERE mi.item_id = p.item_id AND h.approve = 'Y'
+      AND ((h.department_id = p.department_id AND h.stock_manual_reason_id = 3)
+           OR (h.department_id = p.outreach_department_id AND p.outreach_parent_id = p.department_id))
       AND (p.data_start IS NULL OR h.draw_date >= p.data_start)      -- เหมือน manual_use ของ 02
 ),
 weekly AS (

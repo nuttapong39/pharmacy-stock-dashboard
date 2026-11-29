@@ -121,3 +121,11 @@ def test_config_reads_data_start_date():
 def test_config_reads_hospital_name():
     assert config.load(env={}).hospital_name == ''
     assert config.load(env={'HOSPITAL_NAME': ' โรงพยาบาลเชียงกลาง '}).hospital_name == 'โรงพยาบาลเชียงกลาง'
+
+
+def test_array_params_default_to_null_and_are_bound_as_arrays():
+    sql = SAMPLE.replace('1.2::numeric AS near_min_factor', '1.2::numeric AS near_min_factor,\n           NULL::int[] AS open_item')
+    q = sqlfiles.parse('x', sql)
+    assert '%(open_item)s::int[] AS open_item' in q.text and q.defaults['open_item'] is None
+    with pytest.raises(SqlFileError, match='array'):
+        sqlfiles.parse('x', sql.replace('NULL::int[] AS open_item', '5::int[] AS open_item'))

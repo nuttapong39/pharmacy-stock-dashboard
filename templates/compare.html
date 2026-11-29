@@ -10,8 +10,19 @@
 
 <form method="post" action="{{ url_for('compare_upload') }}" enctype="multipart/form-data" class="filters">
   <input type="file" name="file" accept=".xls,.xlsx" required aria-label="ไฟล์ export คลังย่อยจาก HOSxP">
+  {% if can_set_opening %}
+  <label class="field check"><input type="checkbox" name="set_opening" value="1">
+    <span>ตั้งยอดยกมาจากไฟล์นี้ก่อนเทียบ</span></label>
+  {% endif %}
   <button type="submit" class="btn btn-primary btn-inline">{{ icon('search') }}<span>เทียบยอด</span></button>
 </form>
+<p class="muted small">ยอดยกมา = ยอดที่มีก่อนเริ่มบันทึกในระบบ (HOSxP ไม่ได้เก็บไว้ในตารางที่อ่านได้) คิดจาก ยอดรับในไฟล์ − เบิกเข้า − รับเข้าอื่น
+  · ตั้งครั้งเดียวด้วยไฟล์ที่ export ล่าสุด ·
+  {% if opening_last %}ตั้งล่าสุด {{ opening_last.set_at|thdatetime }} โดย {{ opening_last.set_by }} จาก {{ opening_last.source }}
+  ({{ opening_last['items']|num }} รายการ){% else %}<b>ยังไม่เคยตั้ง</b> — ยอดคงเหลือจะต่ำกว่า HOSxP เท่ายอดยกมา{% endif %}</p>
+{% if opening_message %}
+<div class="banner banner-ok" role="status">{{ icon('st-ok') }}<span>{% for line in opening_message %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</span></div>
+{% endif %}
 
 {% if report %}
 {% if stale %}<div class="banner banner-warn" role="status">{{ icon('alert') }}<span>ติดต่อ HOSxP ไม่ได้ — เทียบกับข้อมูลล่าสุดที่มี</span></div>{% endif %}

@@ -19,7 +19,8 @@ from pathlib import Path
 
 BEGIN = '-- params:begin'
 END = '-- params:end'
-_ITEM = re.compile(r"^(?P<lit>NULL|-?\d+(?:\.\d+)?|'\d{4}-\d{2}-\d{2}')::(?P<type>[a-z]+)\s+AS\s+(?P<name>[a-z_][a-z0-9_]*)$", re.I)
+# ชนิด array (เช่น int[]) ใช้ได้เฉพาะค่าเริ่มต้น NULL — แอปส่งรายการเข้ามาเอง (ยอดยกมา ADR 0005)
+_ITEM = re.compile(r"^(?P<lit>NULL|-?\d+(?:\.\d+)?|'\d{4}-\d{2}-\d{2}')::(?P<type>[a-z]+(?:\[\])?)\s+AS\s+(?P<name>[a-z_][a-z0-9_]*)$", re.I)
 
 
 class SqlFileError(ValueError):
@@ -82,6 +83,8 @@ def parse(name, sql):
         if not m:
             raise SqlFileError(f'{name}: รูปแบบพารามิเตอร์ต้องเป็น  <ตัวเลข|NULL|วันที่ YYYY-MM-DD ในเครื่องหมายคำพูดเดี่ยว>::<type> AS <ชื่อ>  แต่พบ: {item!r}')
         pname = m.group('name').lower()
+        if m.group('type').endswith('[]') and m.group('lit').upper() != 'NULL':
+            raise SqlFileError(f'{name}: พารามิเตอร์ชนิด array ต้องมีค่าเริ่มต้นเป็น NULL: {item!r}')
         if pname in defaults:
             raise SqlFileError(f'{name}: พารามิเตอร์ซ้ำ: {pname}')
         defaults[pname] = _literal(m.group('lit'))
