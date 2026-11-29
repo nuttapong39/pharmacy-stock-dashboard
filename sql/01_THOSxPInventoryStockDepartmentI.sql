@@ -9,19 +9,17 @@
 --     min_months / max_months : Min = ใช้เฉลี่ย 1 เดือน, Max = 3 เดือน (ตรงกับ Extra=1 / MaxCode=3)
 --     data_start    : วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (.env DATA_START_DATE) — ไม่มีผลเมื่อเก่ากว่า days วัน
 --     drug_type     : รหัสชนิด "ยา" — วัสดุ (ชนิดอื่น) ที่ไม่เคยรับเข้าคลังย่อยถูกตัดออก (วัสดุที่ไม่ได้ถือสต็อก ใน CONTEXT.md)
+--     outreach_department_id / outreach_parent_id : หน่วยงานออกหน่วย (47) ใช้ยาของคลังแม่ (1) — นับเป็นยอดใช้ของคลังแม่
 --
---  ⚠️ ร่างแรก — สมมติฐานที่รอยืนยันด้วย 00_discovery_3.sql:
---     [A1] ✅ แก้แล้ว: ยอดคงเหลือ = ใบ manual ล่าสุด + เบิกเข้า − จ่ายผู้ป่วย (รอบ 8–10) — รอเทียบเลขหน้าจอ HOSxP
---     [A2] qty ทุกตารางเป็นหน่วยย่อยเดียวกับ stock_item.item_unit (R3-5)
---     [A3] draw_cancel = 'Y' คือยกเลิก (R3-3)
---     [A4] "จ่ายออก" ตอนนี้นับเฉพาะ จ่ายผู้ป่วย (stock_opitemrece) — โอนออกรอผล R3-2
+--  รันบน database chk_inventory (ข้อมูลคลังจริงของ HOSxP Inventory · ADR 0006) — chk_hosxe มีข้อมูลคลังไม่ครบ
+--     ยอดคงเหลือ = ผลรวม lot (stock_draw_stat) · มูลค่า = คงเหลือ × ต้นทุน lot · ยอดใช้ = คำขอตัดสต็อก + ตัดจ่ายด้วยมือ
 --     [A5] ค้างเบิก = ใบเบิกที่ยังไม่ complete/ไม่ยกเลิก − ที่จ่ายตามใบนั้นแล้ว (R3-4)
 --
 --  ความต่างจาก export เดิมโดยตั้งใจ:
 --     - "เฉลี่ยต่อเดือน" ไม่ปัดเป็นทวีคูณ 30 (export ครึ่งหลังปัด)
 --     - Max/Min มีครบทุกรายการ (export ครึ่งหลังว่าง)
 --     - "ยอดรอจัดซื้อ" → "ยอดค้างเบิก" (คลังย่อยไม่ได้จัดซื้อเอง)
---     - ไม่มีข้อมูลรายล็อต/วันหมดอายุในฐานข้อมูลนี้ จึงไม่แสดงสองคอลัมน์นั้น
+--     - lot/วันหมดอายุ ดูได้ในแท็บใกล้หมดอายุ (sql/05) แทนคอลัมน์ในหน้านี้
 --     - มูลค่ารวมทั้งคลัง ดูได้จาก 03_ตรวจเทียบกับ_export.sql (03 ไม่ตัดวัสดุที่ไม่ได้ถือสต็อก เพราะเทียบกับ export ที่มีทุกรายการ)
 -- =====================================================================================
 
@@ -32,86 +30,72 @@ WITH params AS (
            1.0::numeric AS min_months,      -- ⚙️
            3.0::numeric AS max_months,      -- ⚙️
            1::int       AS drug_type,       -- ⚙️ รหัสชนิดรายการที่เป็น "ยา" (stock_item.item_type)
-           NULL::date   AS data_start         -- ⚙️ วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (NULL = ทุกวันที่มี) — ก่อนวันนี้ไม่นับเป็นยอดใช้
+           NULL::date   AS data_start,       -- ⚙️ วันเริ่มข้อมูลการจ่ายที่เชื่อถือได้ (NULL = ทุกวันที่มี) — ก่อนวันนี้ไม่นับเป็นยอดใช้
+           47::int         AS outreach_department_id,   -- ⚙️ หน่วยงาน ออกหน่วย: ใบตัดจ่ายด้วยมือของหน่วยนี้นับเป็นยอดใช้ของคลังแม่ (NULL = ไม่มี)
+           1::int          AS outreach_parent_id        -- ⚙️ คลังแม่ของหน่วยงานออกหน่วย
     -- params:end
 ),
 
--- ยอดคงเหลือ = ยอดหลังตัดจ่ายในใบ manual ล่าสุดของคลังย่อย (difference_qty)
---             + เบิกเข้าหลังวันนั้น (stock_draw_item) − จ่ายผู้ป่วยหลังวันนั้น (stock_opitemrece)
--- ฐานข้อมูลนี้ไม่มีตารางยอดสำเร็จรูปหรือยอดรายล็อต (ผลสำรวจ docs/discovery รอบ 5–10)
--- ติดลบได้ = จ่ายผู้ป่วยก่อนบันทึกรับเข้าระบบ (ไม่ปรับเป็น 0 เอง)
-anchor AS (
-    SELECT DISTINCT ON (h.department_id, mi.item_id)
-           h.department_id, mi.item_id,
-           h.draw_date       AS anchor_date,
-           mi.difference_qty AS base_qty,
-           mi.unit_price
-    FROM stock_manual_item mi
-    JOIN stock_manual_head h ON h.stock_manual_id = mi.stock_manual_id
+-- ยอดคงเหลือ = ผลรวมคงเหลือของทุก lot ในคลังย่อย ตามที่ HOSxP Inventory บันทึก (stock_draw_stat, database chk_inventory · ADR 0006)
+-- ตัวเลขเดียวกับหน้าจอ/ไฟล์ export คลังย่อยของ HOSxP (เทียบ export 29 พ.ย. 2569: ตรง 335/335)
+-- ติดลบได้ตามที่ HOSxP บันทึก (ไม่ปรับเป็น 0 เอง)
+lots AS (
+    SELECT s.department_id, s.item_id, s.item_lotno, s.item_expire, s.left_qty::numeric AS left_qty
+    FROM stock_draw_stat s
     CROSS JOIN params p
-    WHERE (p.department_id IS NULL OR h.department_id = p.department_id)
-      AND h.approve = 'Y'
-    ORDER BY h.department_id, mi.item_id, h.draw_date DESC, mi.stock_manual_id DESC
+    WHERE (p.department_id IS NULL OR s.department_id = p.department_id)
 ),
--- นับทั้งวันของวันที่ทำใบ (>=): ตารางจ่าย/ใบเบิกมีแต่วันที่ ไม่มีเวลา ส่วน HOSxP นับต่อจากเวลาที่ทำใบ
--- ถ้าไม่นับทั้งวัน ยอดจ่ายหลังเวลาทำใบจะหายไป (เทียบ export 27 พ.ย. 2569: Amlodipine สูงเกิน 4,293)
--- การจ่ายก่อนเวลาทำใบในวันเดียวกันจะถูกหักซ้ำเล็กน้อย - ผิดน้อยกว่ามาก
-draw_in AS (
-    SELECT dr.department_id, di.item_id, sum(di.draw_qty)::numeric AS qty
-    FROM stock_draw_item di
-    JOIN stock_draw dr ON dr.stock_draw_id = di.stock_draw_id
-    LEFT JOIN anchor a ON a.department_id = dr.department_id AND a.item_id = di.item_id
+-- มูลค่า = คงเหลือ × ต้นทุนของแต่ละ lot ที่รับเข้าคลังนี้ (stock_draw_list)
+lot_cost AS (
+    SELECT d.department_id, COALESCE(di.item_id, il.item_id) AS item_id,
+           sum(dl.stock_draw_left_qty * dl.stock_draw_unitcost) AS left_value,
+           (array_agg(dl.stock_draw_unitcost ORDER BY d.stock_draw_date DESC, dl.stock_draw_list_id DESC))[1] AS last_cost,
+           sum(dl.stock_draw_qty)::numeric AS recv_qty
+    FROM stock_draw_list dl
+    JOIN stock_draw d ON d.stock_draw_id = dl.stock_draw_id
+    LEFT JOIN stock_draw_item di ON di.stock_draw_item_id = dl.stock_draw_item_id
+    LEFT JOIN stock_item_list il ON il.item_list_id = dl.item_list_id
     CROSS JOIN params p
-    WHERE (p.department_id IS NULL OR dr.department_id = p.department_id)
-      AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
-      AND dr.stock_draw_date >= COALESCE(a.anchor_date, DATE '1900-01-01')
+    WHERE (p.department_id IS NULL OR d.department_id = p.department_id)
+      AND COALESCE(d.draw_cancel, 'N') <> 'Y' AND COALESCE(dl.draw_cancel, 'N') <> 'Y'
     GROUP BY 1, 2
-),
-disp_out AS (
-    SELECT o.department_id, o.item_id, sum(o.qty)::numeric AS qty
-    FROM stock_opitemrece o
-    LEFT JOIN anchor a ON a.department_id = o.department_id AND a.item_id = o.item_id
-    CROSS JOIN params p
-    WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
-      AND o.request_date >= COALESCE(a.anchor_date, DATE '1900-01-01')
-    GROUP BY 1, 2
-),
-bal_keys AS (
-    SELECT department_id, item_id FROM anchor
-    UNION SELECT department_id, item_id FROM draw_in
-    UNION SELECT department_id, item_id FROM disp_out
 ),
 bal AS (
-    SELECT k.department_id, k.item_id,
-           COALESCE(a.base_qty, 0) + COALESCE(r.qty, 0)                        AS recv_qty,   -- ยอดตั้งต้น + เบิกเข้า
-           COALESCE(a.base_qty, 0) + COALESCE(r.qty, 0) - COALESCE(d.qty, 0)   AS left_qty,
-           GREATEST(COALESCE(a.base_qty, 0) + COALESCE(r.qty, 0) - COALESCE(d.qty, 0), 0)
-               * COALESCE(a.unit_price, 0)                                     AS left_value,
-           (a.item_id IS NOT NULL)                                             AS has_base
-    FROM bal_keys k
-    LEFT JOIN anchor  a ON a.department_id = k.department_id AND a.item_id = k.item_id
-    LEFT JOIN draw_in r ON r.department_id = k.department_id AND r.item_id = k.item_id
-    LEFT JOIN disp_out d ON d.department_id = k.department_id AND d.item_id = k.item_id
+    SELECT l.department_id, l.item_id,
+           COALESCE(c.recv_qty, 0)                                              AS recv_qty,
+           sum(l.left_qty)                                                      AS left_qty,
+           COALESCE(sum(l.left_qty) FILTER (WHERE l.item_expire < current_date), 0) AS expired_qty,
+           COALESCE(c.left_value, 0)                                            AS left_value,
+           CASE WHEN sum(l.left_qty) > 0 AND c.left_value > 0
+                THEN round(c.left_value / sum(l.left_qty), 4) ELSE c.last_cost END AS unit_price,
+           true                                                                 AS has_base
+    FROM lots l
+    LEFT JOIN lot_cost c ON c.department_id = l.department_id AND c.item_id = l.item_id
+    GROUP BY l.department_id, l.item_id, c.recv_qty, c.left_value, c.last_cost
 ),
--- จ่ายออก: จ่ายผู้ป่วย [A4]
+-- จ่ายออก: คำขอตัดสต็อกที่ตัดแล้ว (HOSxP นับยอดใช้จากตารางนี้ ไม่ใช่ stock_opitemrece)
 dispense AS (
-    SELECT o.department_id, o.item_id, sum(o.qty)::numeric AS qty
-    FROM stock_opitemrece o
+    SELECT r.department_id, r.item_id, sum(r.request_qty)::numeric AS qty
+    FROM stock_opitemrece_request r
     CROSS JOIN params p
-    WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
-      AND o.request_date >= current_date - p.days
-      AND (p.data_start IS NULL OR o.request_date >= p.data_start)   -- ก่อนเริ่มใช้ระบบจริงไม่นับเป็นยอดใช้
+    WHERE (p.department_id IS NULL OR r.department_id = p.department_id)
+      AND r.request_ok = 'Y'
+      AND r.request_datetime >= current_date - p.days
+      AND (p.data_start IS NULL OR r.request_datetime >= p.data_start)   -- ก่อนเริ่มใช้ระบบจริงไม่นับเป็นยอดใช้
     GROUP BY 1, 2
 ),
--- จ่ายออก: ตัดจ่ายด้วยมือ เหตุผล 3 = จ่ายให้กับผู้ป่วย (ใบอื่น เช่น 4 ปรับยอด/คืนยา ลดยอดคงเหลือแต่ไม่ใช่การใช้)
+-- จ่ายออก: ตัดจ่ายด้วยมือ เหตุผล 3 = จ่ายให้กับผู้ป่วย + ทุกใบของหน่วยงานออกหน่วย (ใช้ยาของคลังแม่)
+-- เหตุผลอื่น (เช่น 4 ปรับยอด/คืนยา) ลดยอดคงเหลือแต่ไม่ใช่การใช้
 manual_use AS (
-    SELECT h.department_id, mi.item_id, sum(mi.item_qty)::numeric AS qty
+    SELECT CASE WHEN h.department_id = p.outreach_department_id THEN p.outreach_parent_id ELSE h.department_id END AS department_id,
+           mi.item_id, sum(mi.item_qty)::numeric AS qty
     FROM stock_manual_item mi
     JOIN stock_manual_head h ON h.stock_manual_id = mi.stock_manual_id
     CROSS JOIN params p
-    WHERE (p.department_id IS NULL OR h.department_id = p.department_id)
-      AND h.approve = 'Y'
-      AND h.stock_manual_reason_id = 3
+    WHERE h.approve = 'Y'
+      AND ((h.stock_manual_reason_id = 3 AND (p.department_id IS NULL OR h.department_id = p.department_id))
+           OR (h.department_id = p.outreach_department_id
+               AND (p.department_id IS NULL OR p.outreach_parent_id = p.department_id)))
       AND h.draw_date >= current_date - p.days
       AND (p.data_start IS NULL OR h.draw_date >= p.data_start)
     GROUP BY 1, 2
@@ -121,17 +105,16 @@ usage AS (
     FROM (SELECT * FROM dispense UNION ALL SELECT * FROM manual_use) x
     GROUP BY 1, 2
 ),
--- ระบบเพิ่งเริ่มบันทึกการจ่าย (16 ต.ค. 2569): ข้อมูลยังไม่ถึง 90 วัน ห้ามหารด้วย 90 ตรง ๆ
--- จำนวนวันที่มีข้อมูลจริงของแต่ละคลังย่อย = นับจากวันจ่ายแรก ถึงวันนี้ (รวมทั้งสองวัน) ไม่เกิน days
-data_span AS (
-    SELECT o.department_id,
-           GREATEST(1, LEAST(p.days, current_date - min(o.request_date) + 1)) AS data_days
-    FROM stock_opitemrece o
+data_span AS (   -- ระบบเพิ่งเริ่มบันทึกการจ่าย (16 ต.ค. 2569): ข้อมูลยังไม่ถึง 90 วัน ห้ามหารด้วย 90 ตรง ๆ
+    -- จำนวนวันที่มีข้อมูลจริงของแต่ละคลังย่อย = นับจากวันจ่ายแรก ถึงวันนี้ (รวมทั้งสองวัน) ไม่เกิน days
+    SELECT r.department_id,
+           GREATEST(1, LEAST(p.days, current_date - min(r.request_datetime)::date + 1)) AS data_days
+    FROM stock_opitemrece_request r
     CROSS JOIN params p
-    WHERE (p.department_id IS NULL OR o.department_id = p.department_id)
-      AND o.qty IS NOT NULL                                           -- แถวเก่าก่อนเริ่มใช้ระบบ (จำนวนว่าง) ไม่นับ
-      AND (p.data_start IS NULL OR o.request_date >= p.data_start)
-    GROUP BY o.department_id, p.days
+    WHERE (p.department_id IS NULL OR r.department_id = p.department_id)
+      AND r.request_ok = 'Y'
+      AND (p.data_start IS NULL OR r.request_datetime >= p.data_start)
+    GROUP BY r.department_id, p.days
 ),
 
 -- ยอดค้างเบิกจากคลังหลัก [A5]
@@ -158,15 +141,8 @@ pending AS (
     GROUP BY 1, 2
 ),
 
-received AS (   -- เคยรับเข้าคลังย่อย = มีใบ manual ที่อนุมัติ หรือเคยเบิกเข้า (ไม่จำกัดวันที่)
-    SELECT department_id, item_id FROM anchor
-    UNION
-    SELECT dr.department_id, di.item_id
-    FROM stock_draw_item di
-    JOIN stock_draw dr ON dr.stock_draw_id = di.stock_draw_id
-    CROSS JOIN params p
-    WHERE (p.department_id IS NULL OR dr.department_id = p.department_id)
-      AND COALESCE(dr.draw_cancel, 'N') <> 'Y'
+received AS (   -- เคยรับเข้าคลังย่อย = มี lot ในคลังนั้น (แม้คงเหลือ 0)
+    SELECT department_id, item_id FROM bal
 ),
 -- รวมเป็น 1 แถวต่อรายการต่อคลังย่อย (ตัดรายการที่คงเหลือ 0 และไม่มีการใช้)
 keys AS (

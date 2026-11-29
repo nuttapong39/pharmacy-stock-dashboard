@@ -22,7 +22,14 @@
    sudo -u stockdash bash deploy/smoke_after_deploy.sh http://stock-dash.example.local
    ```
    ถ้าแก้ไฟล์ใน `deploy/` (service/nginx) ต้อง `cp` ไปที่ `/etc/...` เอง แล้ว `daemon-reload` / `nginx -t && systemctl reload nginx` (nginx ใช้ร่วมกับระบบอื่น: reload เท่านั้น)
-3. SQL ที่ส่งไปฐาน WIN874 ต้องมีเฉพาะอักขระที่ cp874 รองรับ — `sqlfiles.py` เปลี่ยนอักขระที่ไม่รองรับในคอมเมนต์เป็น `?` และปฏิเสธถ้าอยู่ในตัว SQL (ข้อความผิดจะบอกไฟล์และบรรทัด)
+3. **ครั้งแรกที่ย้ายไปอ่าน database `chk_inventory` (ADR 0006)** — ทำตามลำดับ:
+   1. DBA รัน "ขั้น A" ใน `deploy/grant_dash_ro_inventory.sql` บน master **โดยเชื่อมต่อ database `chk_inventory`** (ตรวจ `SELECT current_database();` ก่อน)
+   2. ก่อนเปลี่ยน `.env`: ทดสอบ login ด้วยบัญชีจริง 2–3 คน (ตาราง officer ของ `chk_inventory` ต้อง sync กับ `chk_hosxe`)
+      `sudo -u stockdash env HOSXP_DATABASE=chk_inventory .venv/bin/python manage.py check-hosxp` → ต้อง OK ทุกตาราง
+   3. แก้ `.env` บนเซิร์ฟเวอร์: `HOSXP_DATABASE=chk_inventory` แล้ว deploy ตามข้อ 2 (check-sql → restart → smoke)
+   4. เปิดหน้าเว็บ: ยอดค้างเบิกต้องลดลง (ใบที่ได้ของแล้วไม่ค้าง) · แท็บ "ใกล้หมดอายุ" มีข้อมูล · ห้องยา export คลังย่อยแล้วเทียบในหน้าเทียบยอด
+   5. smoke ผ่านแล้ว: DBA รัน "ขั้น B" (ถอนสิทธิ์ชั่วคราวที่ให้ไว้ตอนสำรวจ ทั้ง `chk_inventory` และ `chk_hosxe`)
+4. SQL ที่ส่งไปฐาน WIN874 ต้องมีเฉพาะอักขระที่ cp874 รองรับ — `sqlfiles.py` เปลี่ยนอักขระที่ไม่รองรับในคอมเมนต์เป็น `?` และปฏิเสธถ้าอยู่ในตัว SQL (ข้อความผิดจะบอกไฟล์และบรรทัด)
 
 ## อัปเดตด้วยคำสั่งเดียว (ใช้ได้เมื่อมี git remote แล้ว)
 ที่เครื่องพัฒนา ติด tag แล้ว push:

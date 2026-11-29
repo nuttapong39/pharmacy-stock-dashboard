@@ -15,9 +15,10 @@ import sqlfiles
 from hosxp import Hosxp, HosxpError, assert_select_only
 
 # ตารางที่แอปอ่าน — ใช้ตรวจสิทธิ์ของ role dash_ro (ชื่อตายตัว ไม่ได้มาจากผู้ใช้)
-TABLES = ('officer', 'stock_department', 'stock_item', 'stock_item_type', 'stock_item_unit',
-          'stock_draw', 'stock_draw_item', 'stock_manual_head', 'stock_manual_item', 'stock_opitemrece',
-          'stock_subdraw', 'stock_subdraw_list')
+# ฐาน chk_inventory (ADR 0006) — ตรงกับ deploy/grant_dash_ro_inventory.sql
+TABLES = ('officer', 'stock_department', 'stock_item', 'stock_item_type', 'stock_warehouse',
+          'stock_draw_stat', 'stock_draw', 'stock_draw_item', 'stock_draw_list', 'stock_subdraw', 'stock_subdraw_list',
+          'stock_opitemrece_request', 'stock_manual_head', 'stock_manual_item', 'stock_item_list', 'stock_item_mrp')
 
 
 def cmd_check_sql():

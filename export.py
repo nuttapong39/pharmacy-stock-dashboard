@@ -32,6 +32,7 @@ CORE_COLUMNS = (
     ('เป้าหมายคงคลัง', pl.C_TARGET, 15, 'int'),
     ('ควรเบิกเพิ่ม (หน่วย)', pl.C_NEED_RAW, 19, 'int'),
     ('ควรเบิกเพิ่ม (ปัดบรรจุ)', pl.C_NEED, 22, 'int'),
+    ('คลังหลักมี', pl.C_MAIN, 13, 'int'),
     ('หน่วยบรรจุ', pl.C_PACK, 22, 'text'),
     ('พอใช้ (สัปดาห์)', pl.C_WEEKS, 15, 'd1'),
     ('ราคา/หน่วย (บาท)', pl.C_PRICE, 15, 'd2'),
@@ -49,7 +50,7 @@ MINMAX_COLUMNS = (
 )
 # ชีต "ต้องเบิกรอบนี้" ตัดคอลัมน์ที่ไม่จำเป็นต่อการทำใบเบิกออก
 NEED_KEYS = (pl.C_RANK, pl.C_NAME, pl.C_UNIT, pl.C_TYPE, pl.C_STATUS, pl.C_LEFT, pl.C_PENDING, pl.C_WEEK, pl.C_TARGET,
-             pl.C_NEED_RAW, pl.C_NEED, pl.C_PACK, pl.C_WEEKS, pl.C_PRICE, pl.C_NEED_VALUE, pl.C_NOTE)
+             pl.C_NEED_RAW, pl.C_NEED, pl.C_MAIN, pl.C_PACK, pl.C_WEEKS, pl.C_PRICE, pl.C_NEED_VALUE, pl.C_NOTE)
 
 
 def _text(cell, value):

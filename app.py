@@ -1,5 +1,6 @@
 """Flask app: หน้าเว็บ + HTMX partials + ตั้งค่า/สิทธิ์ + export"""
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
 from flask import Flask, Response, abort, redirect, render_template, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -88,6 +89,23 @@ def create_app(settings=None, hosxp=None, queries=None):
                 'hospital_name': settings.hospital_name,
                 'compare_on': bool(login) and plan_settings.tools()['compare_page']}
 
+    def optional(loader):
+        """ข้อมูลเสริม (คลังหลัก/ใกล้หมดอายุ) — ถาม HOSxP ไม่ได้ก็แสดงหน้าหลักต่อ ไม่ให้ทั้งหน้าพัง"""
+        try:
+            return loader().rows
+        except HosxpError:
+            return None
+
+    def expiry_view(rows, params):
+        """แถว sql/05 → แยก หมดอายุแล้ว / ใกล้หมดอายุ พร้อมยอดรวม · None = ดึงไม่ได้"""
+        if rows is None:
+            return None
+        expired = [r for r in rows if r['เหลือ (วัน)'] is not None and r['เหลือ (วัน)'] < 0]
+        soon = [r for r in rows if r not in expired]
+        total = lambda rs: sum((r['มูลค่า'] or 0 for r in rs), Decimal(0))
+        return {'expired': expired, 'soon': soon, 'expired_value': total(expired), 'soon_value': total(soon),
+                'months': int(params.expire_months), 'count': len(rows)}
+
     def plan_inputs():
         """ค่ามาตรฐาน (บันทึกในแอป) + ค่าทดลองจาก query string → (มาตรฐาน, ที่ใช้, ข้อผิดพลาด, เป็นค่าทดลองไหม)"""
         standard = plan_settings.current()
@@ -103,7 +121,8 @@ def create_app(settings=None, hosxp=None, queries=None):
             facts, stock = data.facts(), data.stock()
         except HosxpError:
             return {**base, 'error': ERROR_TEXT, 'summary': None}
-        rows, summary = planning.plan(facts.rows, params)
+        main, expiry = optional(data.main_store), optional(lambda: data.expiry(int(params.expire_months)))
+        rows, summary = planning.plan(data_mod.with_main_store(facts.rows, main), params)
         by_status = summary['by_status']
         return {
             **base,
@@ -123,6 +142,7 @@ def create_app(settings=None, hosxp=None, queries=None):
                 'status_value': bar_rows([(b['status'], b['stock_value'], 'st-' + b['cls'], fmt_num(b['stock_value']))
                                           for b in by_status]),
             },
+            'expiry': expiry_view(expiry, params),
             'department_label': (facts.rows[0].get(planning.F_DEPT) if facts.rows and facts.rows[0].get(planning.F_DEPT)
                                  else DEFAULT_DEPARTMENT_LABEL),
             # จำนวนวันที่มีข้อมูลการจ่ายจริง (ระบบใหม่อาจยังไม่ถึง settings.days) — ใช้แสดงบนหน้าจอ
@@ -148,7 +168,7 @@ def create_app(settings=None, hosxp=None, queries=None):
             facts = data.facts()
         except HosxpError:
             abort(503)
-        rows, summary = planning.plan(facts.rows, params)
+        rows, summary = planning.plan(data_mod.with_main_store(facts.rows, optional(data.main_store)), params)
         label = (facts.rows[0].get(planning.F_DEPT) if facts.rows and facts.rows[0].get(planning.F_DEPT)
                  else DEFAULT_DEPARTMENT_LABEL)
         body = export.plan_workbook(rows, summary, params, standard, label, facts.fetched_at,
@@ -161,7 +181,7 @@ def create_app(settings=None, hosxp=None, queries=None):
     def find_planned_row(dept, item, params):
         """แถวแผนของรายการที่กด (คำนวณด้วยค่าเดียวกับบนจอ) → (แถว หรือ None ถ้าไม่พบ, facts) · HOSxP ล่มไม่มีแคช → HosxpError"""
         facts = data.facts()
-        rows, _ = planning.plan(facts.rows, params)
+        rows, _ = planning.plan(data_mod.with_main_store(facts.rows, optional(data.main_store)), params)
         for r in rows:
             if r[planning.C_DEPT_ID] == dept and r[planning.C_ITEM_ID] == item:
                 return r, facts
@@ -197,15 +217,17 @@ def create_app(settings=None, hosxp=None, queries=None):
             row = None
         if row is None:            # กล่องนี้ถูกแทนที่ด้วยผลเสมอ (ไม่ใช่ error) — ไม่ให้ค้างที่ "กำลังดึงประวัติ"
             return render_template('_item_history.html', error=True)
-        parts = {'week': [], 'pending': [], 'receipt': []}
+        parts = {'week': [], 'pending': [], 'receipt': [], 'lot': []}
         for d in detail.rows:
             parts.setdefault(d['ส่วน'], []).append(d)
         today = date.today()
         first = today - timedelta(days=int(row['_days']) - 1)          # วันแรกของข้อมูลการจ่ายที่ใช้คำนวณ
         trend = planning.usage_trend(parts['week'], row[planning.C_WEEK], today, first_date=first)
         receipts = sorted(parts['receipt'], key=lambda d: d['วันที่'] or date.min, reverse=True)
+        lots = sorted(parts['lot'], key=lambda d: d['วันที่'] or date.max)
+        soon = today + timedelta(days=int(params.expire_months * 30))
         return render_template('_item_history.html', error=False, r=row, trend=trend, pending=parts['pending'],
-                               receipts=receipts, stale=detail.stale)
+                               receipts=receipts, lots=lots, today=today, soon=soon, stale=detail.stale)
 
     # ── ตั้งค่า (ค่ามาตรฐานการวางแผนเบิก) ─────────────────────────────
     def settings_context(params=None, errors=None, saved=False):

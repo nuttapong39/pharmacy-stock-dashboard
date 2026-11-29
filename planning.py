@@ -14,8 +14,11 @@ F_LEFT, F_PENDING, F_USED, F_DAYS = 'ยอดคงเหลือ', 'ยอด
 F_PRICE, F_PACK_QTY, F_PACK_NAME, F_HAS_BASE = 'ราคาต่อหน่วย', 'ขนาดบรรจุ', 'ชื่อแพ็ค', 'มียอดตั้งต้น'
 F_ITEM_ID, F_DEPT_ID, F_GENERIC = 'รหัสรายการ', 'รหัสคลังย่อย', 'ชื่อสามัญ'   # ใช้เปิดรายละเอียดรายการ (modal)
 F_UNSTOCKED = 'วัสดุไม่ถือสต็อก'          # วัสดุ (ไม่ใช่ยา) ที่ไม่เคยรับเข้าคลังย่อย — ซ่อนจากแผน แต่เปิดดูรายชื่อได้
+F_EXPIRED = 'ยอดหมดอายุแล้ว'              # ส่วนของยอดคงเหลือที่อยู่ใน lot ที่เลยวันหมดอายุ — ใช้ไม่ได้ จึงไม่นับในการวางแผน
 FACT_COLUMNS = (F_DEPT, F_NAME, F_UNIT, F_TYPE, F_LEFT, F_PENDING, F_USED, F_DAYS,
-                F_PRICE, F_PACK_QTY, F_PACK_NAME, F_HAS_BASE, F_UNSTOCKED, F_ITEM_ID, F_DEPT_ID, F_GENERIC)
+                F_PRICE, F_PACK_QTY, F_PACK_NAME, F_HAS_BASE, F_EXPIRED, F_UNSTOCKED, F_ITEM_ID, F_DEPT_ID, F_GENERIC)
+# ยอดที่คลังหลัก (sql/06) — แอปแนบเข้า fact ก่อนวางแผน · ไม่มี = ไม่ทราบ (ไม่เตือน)
+F_MAIN_LEFT, F_MAIN_NAME = 'คลังหลักมี', 'คลังหลัก'
 
 # ── คอลัมน์ของแถวแผน (ใช้ในเทมเพลตและ export) ──
 C_RANK, C_DEPT, C_NAME, C_UNIT, C_TYPE = 'ลำดับ', 'คลังย่อย', 'ชื่อรายการ', 'หน่วย', 'ชนิด'
@@ -29,13 +32,14 @@ C_WEEKS = 'พอใช้ (สัปดาห์)'
 C_PRICE, C_VALUE = 'ราคา/หน่วย', 'มูลค่าคงคลัง'
 C_NEED_VALUE, C_EXCESS, C_USE_VALUE = 'มูลค่าเบิก', 'มูลค่าส่วนเกิน', 'มูลค่าการใช้/เดือน'
 C_ABC, C_NOTE = 'กลุ่ม ABC', 'หมายเหตุ'
+C_MAIN = 'คลังหลักมี'
 C_MIN, C_MAX, C_NEED_MINMAX = 'Min stock', 'Max stock', 'ควรเบิกเพิ่ม (Min/Max)'      # แสดงเมื่อเปิด "ใช้ทั้งสองวิธี"
 
 C_ITEM_ID, C_DEPT_ID, C_GENERIC = F_ITEM_ID, F_DEPT_ID, F_GENERIC
 
 ROW_KEYS = (C_RANK, C_DEPT, C_NAME, C_UNIT, C_TYPE, C_STATUS, C_LEFT, C_PENDING, C_MONTH, C_WEEK, C_TARGET, C_NEED_RAW, C_NEED,
             C_PACK, C_WEEKS, C_PRICE, C_VALUE, C_NEED_VALUE, C_EXCESS, C_USE_VALUE, C_ABC, C_NOTE,
-            C_ITEM_ID, C_DEPT_ID, C_GENERIC)
+            C_MAIN, C_ITEM_ID, C_DEPT_ID, C_GENERIC)
 MINMAX_KEYS = (C_MIN, C_MAX, C_NEED_MINMAX)
 
 # ── สถานะ (ลำดับ = ความเร่งด่วนมากไปน้อย) ──
@@ -47,7 +51,8 @@ STATUS_HELP = {S_OUT: 'คงเหลือ 0 หรือติดลบ', S_C
                S_OK: 'มีพอถึงรอบเบิกถัดไป', S_OVER: 'พอใช้เกินเกณฑ์เกินคลัง', S_IDLE: 'ไม่มียอดจ่ายในช่วงข้อมูล'}
 
 NOTE_NEGATIVE = 'ยอดติดลบ (อาจจ่ายก่อนรับเข้าระบบ)'
-NOTE_NO_BASE = 'ไม่มียอดตั้งต้น'
+NOTE_NO_BASE = 'ไม่มี lot ในคลัง'
+NOTE_MAIN_SHORT = 'คลังหลักมีไม่พอ'
 NOTE_NO_PRICE = 'ไม่ทราบราคา'
 
 ABC_A_LIMIT = Decimal('0.80')      # ยอดสะสม "ก่อนถึง" รายการนี้ยังไม่ถึง 80% → A (รายการที่ข้าม 80% ยังเป็น A)
@@ -69,6 +74,7 @@ class PlanParams:
     show_minmax: bool = False                 # "ใช้ทั้งสองวิธี": เพิ่มคอลัมน์อ้างอิง Min/Max
     min_months: Decimal = Decimal(1)
     max_months: Decimal = Decimal(3)
+    expire_months: Decimal = Decimal(3)       # แท็บใกล้หมดอายุ: แสดง lot ที่หมดอายุภายในกี่เดือน
 
     @property
     def horizon_weeks(self):
@@ -85,6 +91,7 @@ SETTING_FIELDS = {
     **TRIAL_FIELDS,
     'min_months': ('min_months', Decimal('0.5'), Decimal(6), 'Min (เดือน)'),
     'max_months': ('max_months', Decimal('0.5'), Decimal(12), 'Max (เดือน)'),
+    'expire_months': ('expire_months', Decimal(1), Decimal(12), 'ใกล้หมดอายุ (เดือน)'),
 }
 
 
@@ -127,6 +134,8 @@ def parse_settings(mapping, base):
     params = replace(params, show_minmax=str(mapping.get('show_minmax', '')).lower() in ('1', 'on', 'true', 'yes'))
     if params.max_months < params.min_months:
         errors.append('Max (เดือน) ต้องไม่น้อยกว่า Min (เดือน)')
+    if params.expire_months != params.expire_months.to_integral_value():
+        errors.append('ใกล้หมดอายุ (เดือน): ต้องเป็นจำนวนเต็ม')
     return params, errors
 
 
@@ -176,7 +185,10 @@ def _round_to_pack(raw_need, pack_qty):
 
 # ── คำนวณรายการเดียว ──────────────────────────────────────────────
 def _plan_one(fact, params):
-    left = _num(fact.get(F_LEFT))
+    shown_left = _num(fact.get(F_LEFT))                    # ยอดคงเหลือตาม HOSxP (แสดงผล/มูลค่า)
+    expired = max(_num(fact.get(F_EXPIRED)), _ZERO)
+    left = shown_left - expired                           # ยอดใช้ได้ = ไม่นับของหมดอายุแล้ว (ใช้วางแผน)
+    main_left = _d(fact.get(F_MAIN_LEFT))
     pending = _num(fact.get(F_PENDING))
     used = _num(fact.get(F_USED))
     days = _num(fact.get(F_DAYS))
@@ -209,21 +221,25 @@ def _plan_one(fact, params):
     else:
         status = S_OK
 
-    value = max(left, _ZERO) * price if price is not None else _ZERO
+    value = max(shown_left, _ZERO) * price if price is not None else _ZERO
     need_value = need * price if price is not None else _ZERO
     use_value = per_month * price if price is not None else _ZERO
     excess = (max(_ZERO, left - per_week * params.overstock_weeks) * price
               if status == S_OVER and price is not None else _ZERO)
 
     notes = []
-    if left < 0:
+    if shown_left < 0:
         notes.append(NOTE_NEGATIVE)
+    if expired > 0:
+        notes.append(f'มีของหมดอายุ {_plain(expired)}')
     if not fact.get(F_HAS_BASE):
         notes.append(NOTE_NO_BASE)
     if pending > 0:
         notes.append(f'มีค้างเบิก {_plain(pending)}')
     if need > 0 and price is None:
         notes.append(NOTE_NO_PRICE)
+    if need > 0 and main_left is not None and main_left < need:
+        notes.append(NOTE_MAIN_SHORT)
 
     pack_label = None
     if pack_qty is not None and pack_qty > 1:
@@ -231,13 +247,15 @@ def _plan_one(fact, params):
 
     row = {
         C_RANK: 0, C_DEPT: fact.get(F_DEPT), C_NAME: fact.get(F_NAME), C_UNIT: unit, C_TYPE: fact.get(F_TYPE),
-        C_STATUS: status, C_LEFT: left, C_PENDING: pending, C_MONTH: per_month, C_WEEK: per_week,
+        C_STATUS: status, C_LEFT: shown_left, C_PENDING: pending, C_MONTH: per_month, C_WEEK: per_week,
         C_TARGET: target, C_NEED_RAW: need_units, C_NEED: need, C_PACK: pack_label, C_WEEKS: weeks,
         C_PRICE: price, C_VALUE: value, C_NEED_VALUE: need_value, C_EXCESS: excess, C_USE_VALUE: use_value,
-        C_ABC: None, C_NOTE: ' | '.join(notes),
+        C_ABC: None, C_NOTE: ' | '.join(notes), C_MAIN: main_left,
         C_ITEM_ID: fact.get(F_ITEM_ID), C_DEPT_ID: fact.get(F_DEPT_ID), C_GENERIC: fact.get(F_GENERIC),
         '_used': used, '_days': days, '_pack_qty': pack_qty, '_pack_name': (fact.get(F_PACK_NAME) or '').strip() or 'แพ็ค',
         '_need_price_missing': need > 0 and price is None,
+        '_expired': expired, '_main_short': need > 0 and main_left is not None and main_left < need,
+        '_main_name': fact.get(F_MAIN_NAME),
     }
     if params.show_minmax:
         min_stock = used * 30 * params.min_months / days
@@ -416,6 +434,8 @@ def summarize(rows, unstocked=()):
         'need_list': [r for r in rows if r[C_NEED] > 0],                  # ต้องเบิกรอบนี้ เรียงตามความเร่งด่วนอยู่แล้ว
         'unknown_price_rows': [r for r in rows if r['_need_price_missing']],
         'negative_rows': [r for r in rows if NOTE_NEGATIVE in (r[C_NOTE] or '')],
+        'expired_rows': [r for r in rows if r['_expired'] > 0],
+        'main_short_rows': [r for r in rows if r['_main_short']],
         'critical': urgent[:CRITICAL_ROWS],
         'critical_total': len(urgent),
         'unstocked_rows': sorted(unstocked, key=lambda f: f.get(F_NAME) or ''),

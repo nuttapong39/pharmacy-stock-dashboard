@@ -64,10 +64,10 @@ def test_pending_requests_are_summed_for_open_documents_only(db):
     assert omp['ยอดคงเหลือ'] == 500 and omp['ยอดใช้'] == 600
 
 
-def test_negative_balance_is_kept_without_price(db):
-    """จ่ายผู้ป่วยก่อนบันทึกรับเข้าระบบ → คำนวณได้ติดลบ: ไม่ปรับเป็น 0 เอง และไม่ทราบราคา (ไม่มีใบ manual)"""
+def test_item_dispensed_but_never_received_has_no_lot_and_no_price(db):
+    """จ่ายผู้ป่วยแต่ไม่เคยรับเข้า → ไม่มี lot ในคลัง: ยอดคงเหลือ 0 ตามที่ HOSxP บันทึก (ADR 0006) และไม่ทราบราคา"""
     row = by_name(run(db, PLAN))['ยาจ่ายก่อนรับเข้า']
-    assert row['ยอดคงเหลือ'] == -40 and row['ราคาต่อหน่วย'] is None and row['มียอดตั้งต้น'] is False
+    assert row['ยอดคงเหลือ'] == 0 and row['ราคาต่อหน่วย'] is None and row['มียอดตั้งต้น'] is False
     assert row['ยอดใช้'] == 40
 
 
@@ -80,7 +80,7 @@ def test_item_type_names_are_joined(db):
 def test_plan_facts_flag_only_materials_never_received(db):
     """วัสดุที่ไม่ได้ถือสต็อก = ไม่ใช่ยา + ไม่เคยรับเข้า (CONTEXT.md) — ยาที่ไม่เคยรับเข้าต้องไม่ถูกตั้ง flag"""
     rows = by_name(run(db, PLAN))
-    assert rows['ไม้ค้ำยัน No.46']['วัสดุไม่ถือสต็อก'] is True and rows['ไม้ค้ำยัน No.46']['ยอดคงเหลือ'] == -1
+    assert rows['ไม้ค้ำยัน No.46']['วัสดุไม่ถือสต็อก'] is True and rows['ไม้ค้ำยัน No.46']['ยอดคงเหลือ'] == 0
     assert rows['ยาจ่ายก่อนรับเข้า']['วัสดุไม่ถือสต็อก'] is False         # ยา แม้ไม่เคยรับเข้า
     assert rows['ORS']['วัสดุไม่ถือสต็อก'] is False                       # วัสดุที่มีใบ manual
     assert sum(1 for r in rows.values() if r['วัสดุไม่ถือสต็อก']) == 1
@@ -98,9 +98,11 @@ def test_planner_hides_the_crutch_but_keeps_the_unreceived_drug(db):
     assert 'ยาจ่ายก่อนรับเข้า' in need and 'ไม้ค้ำยัน No.46' not in need
 
 
-def test_balance_ignores_older_unapproved_and_pre_anchor_documents(db):
+def test_balance_is_the_sum_of_lots_and_value_uses_lot_cost(db):
+    """ยอดคงเหลือ = ผลรวม lot (stock_draw_stat) — ไม่ใช่การคำนวณจากใบเบิก/ใบ manual · มูลค่า = คงเหลือ × ต้นทุน lot"""
     acy = by_name(run(db, STOCK))['Acyclovir 400 mg']
-    assert acy['ยอดรับ'] == 1553                                      # ใบ manual ล่าสุดที่อนุมัติ (ไม่ใช่ 5 / 99999 / +999)
+    assert acy['ยอดคงเหลือ'] == 854 and acy['มูลค่า'] == Decimal('1366.40')        # lot 800 + 54 × 1.6
+    assert acy['ยอดรับ'] == 854                                       # ผลรวมที่รับเข้าของ lot ที่ยังอยู่
 
 
 def test_planner_on_real_facts_gives_the_expected_plan(db):
@@ -108,13 +110,13 @@ def test_planner_on_real_facts_gives_the_expected_plan(db):
     kept, _ = planning.split_unstocked(run(db, PLAN))
     rows = {r['ชื่อรายการ']: r for r in planning.plan_rows(kept, planning.PlanParams())}
     got = {n: (r['สถานะ'], r['ควรเบิกเพิ่ม']) for n, r in rows.items()}
-    assert got == {'ยาจ่ายก่อนรับเข้า': ('หมด', 50),            # ใช้ 3.11/สัปดาห์ เป้าหมาย 10 − (−40)
+    assert got == {'ยาจ่ายก่อนรับเข้า': ('หมด', 10),            # ใช้ 3.11/สัปดาห์ เป้าหมาย 10 − 0
                    'Para 500': ('หมด', 100),                  # เป้าหมาย 59 → ปัดเป็นหน่วยบรรจุ 100
                    'Ceftriaxone 1G': ('ควรเบิก', 75),         # เป้าหมาย 233 − 172 = 61 → ปัดเป็นทวีคูณของ 25
                    'Omeprazole 20mg': ('เพียงพอ', 0), 'ORS': ('เพียงพอ', 0),
                    'Acyclovir 400 mg': ('เกินคลัง', 0), 'เซรุ่มงูเห่า': ('ไม่มีการใช้', 0)}
     assert rows['Acyclovir 400 mg']['มูลค่าคงคลัง'] == Decimal('1366.40')
-    assert rows['ยาจ่ายก่อนรับเข้า']['หมายเหตุ'] == 'ยอดติดลบ (อาจจ่ายก่อนรับเข้าระบบ) | ไม่มียอดตั้งต้น | ไม่ทราบราคา'
+    assert rows['ยาจ่ายก่อนรับเข้า']['หมายเหตุ'] == 'ไม่มี lot ในคลัง | ไม่ทราบราคา'
 
 
 # ── พารามิเตอร์ ──────────────────────────────────────────────────
@@ -152,12 +154,12 @@ def test_stock_screen_matches_plan_numbers(db):
     acy = stock['Acyclovir 400 mg']
     assert acy['ยอดคงเหลือ'] == 854 and acy['อัตราการใช้ (90 วัน)'] == 699
     assert acy['มูลค่า'] == Decimal('1366.40')
-    assert acy['ยอดรับ'] == 1553                        # export เดิม: Acyclovir ยอดรับ 1553
+    assert acy['ยอดรับ'] == 854                         # ผลรวมรับเข้าของ lot ที่ยังอยู่
     assert acy['เฉลี่ยต่อเดือน'] == Decimal('233.0000') and acy['Max'] == Decimal('699.00') and acy['Min'] == Decimal('233.00')
     assert acy['ใช้ได้อีก (เดือน)'] == Decimal('3.665')
-    assert stock['Omeprazole 20mg']['ยอดรับ'] == 1100 and stock['Omeprazole 20mg']['ยอดคงเหลือ'] == 500   # 900 + เบิกเข้า 200
+    assert stock['Omeprazole 20mg']['ยอดคงเหลือ'] == 500
     assert stock['Para 500']['ยอดคงเหลือ'] == 0
-    assert stock['ยาจ่ายก่อนรับเข้า']['ใช้ได้อีก (เดือน)'] is None and stock['Para 500']['ใช้ได้อีก (เดือน)'] == 0
+    assert stock['ยาจ่ายก่อนรับเข้า']['ใช้ได้อีก (เดือน)'] == 0 and stock['Para 500']['ใช้ได้อีก (เดือน)'] == 0
 
 
 def test_plan_facts_and_stock_screen_agree_for_every_item(db):
@@ -221,7 +223,8 @@ def test_detail_query_weeks_pending_and_receipts_for_omeprazole(db):
     from datetime import date, timedelta
     rows = run(db, DETAIL, department_id=1, item_id=4)                         # Omeprazole
     weeks = [r for r in rows if r['ส่วน'] == 'week']
-    monday = date.today() - timedelta(days=date.today().weekday())
+    today = db[0].fetch('SELECT current_date AS d')[0]['d']                 # วันที่ของฐานข้อมูล (container เป็น UTC)
+    monday = today - timedelta(days=today.weekday())
     assert len(weeks) == 13 and weeks[-1]['วันที่'] == monday                   # ข้อมูลเกิน 13 สัปดาห์ → ตัดที่ 13 รวมสัปดาห์นี้
     assert all(w['วันที่'].weekday() == 0 for w in weeks)
     assert sum(w['จำนวน'] for w in weeks) == 600                               # จ่าย 600 เมื่อ 20 วันก่อน
@@ -287,3 +290,35 @@ def test_manual_cut_for_patients_counts_as_usage_but_adjustment_does_not(db):
 def test_detail_weeks_include_manual_cuts_for_patients(db):
     rows = run(db, DETAIL, department_id=3, item_id=1)
     assert sum(r['จำนวน'] for r in rows if r['ส่วน'] == 'week') == 60    # ผลรวมรายสัปดาห์ = ยอดใช้บนการ์ด
+
+
+# ── chk_inventory: lot / หมดอายุ / คลังหลัก (ADR 0006) ─────────────────────────
+EXPIRY = '05_ใกล้หมดอายุ'
+MAIN = '06_คลังหลัก'
+
+
+def test_expired_lots_stay_in_the_balance_but_are_reported(db):
+    snake = by_name(run(db, PLAN))['เซรุ่มงูเห่า']
+    assert snake['ยอดคงเหลือ'] == 9 and snake['ยอดหมดอายุแล้ว'] == 4          # lot เก่า 4 หมดอายุ + lot ใหม่ 5
+
+
+def test_near_expiry_lists_expired_and_soon_lots_only(db):
+    rows = run(db, EXPIRY, expire_months=3)
+    got = [(r['ชื่อรายการ'], r['เลขที่ lot'], r['คงเหลือ']) for r in rows]
+    assert got == [('เซรุ่มงูเห่า', 'SNK-OLD', 4), ('Acyclovir 400 mg', 'ACY-B', 54), ('เซรุ่มงูเห่า', 'SNK-NEW', 5)]
+    assert rows[0]['เหลือ (วัน)'] == -10 and rows[0]['มูลค่า'] == Decimal('20000.00')
+    assert len(run(db, EXPIRY, expire_months=1)) == 1                          # เหลือเฉพาะที่หมดแล้ว (45, 60 วัน > 1 เดือน)
+    assert 'PARA-A' not in {r['เลขที่ lot'] for r in run(db, EXPIRY, expire_months=12)}   # lot ที่เหลือ 0 ไม่แสดง
+
+
+def test_main_store_uses_the_warehouse_the_item_was_drawn_from(db):
+    rows = {r['รหัสรายการ']: r for r in run(db, MAIN)}
+    assert (rows[2]['คลังหลัก'], rows[2]['คลังหลักมี']) == ('คลังยา', 0)        # Ceftriaxone: คลังยาไม่มีของ
+    assert rows[1]['คลังหลักมี'] == 5000
+    assert (rows[5]['คลังหลัก'], rows[5]['คลังหลักมี']) == ('คลังเวชภัณฑ์ที่มิใช่ยา', 300)   # ไม่เคยเบิก → คลังที่มีของ
+    assert 8 not in rows                                                       # ไม่มี lot ในคลังย่อย
+
+
+def test_detail_query_lists_lots_with_expiry(db):
+    lots = [r for r in run(db, DETAIL, department_id=1, item_id=6) if r['ส่วน'] == 'lot']
+    assert sorted((r['เลขที่ lot'], r['จำนวน']) for r in lots) == [('SNK-NEW', 5), ('SNK-OLD', 4)]

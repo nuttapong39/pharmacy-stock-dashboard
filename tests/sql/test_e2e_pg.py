@@ -93,8 +93,8 @@ def test_export_has_the_items_to_restock_in_urgency_order(client):
     header = {ws.cell(row=4, column=c).value: c for c in range(1, ws.max_column + 1)}
     rows = [(ws.cell(row=r_, column=header['ชื่อรายการ']).value, ws.cell(row=r_, column=header['ควรเบิกเพิ่ม (ปัดบรรจุ)']).value)
             for r_ in range(5, ws.max_row + 1)]
-    # หมด (ติดลบก่อน) → หมด → ควรเบิก ; ORS/Omeprazole เพียงพอ · Acyclovir เกินคลัง · เซรุ่ม ไม่มีการใช้ → ไม่ต้องเบิก
-    assert rows == [('ยาจ่ายก่อนรับเข้า', 50), ('Para 500', 100), ('Ceftriaxone 1G', 75)]
+    # หมด → หมด → ควรเบิก ; ORS/Omeprazole เพียงพอ · Acyclovir เกินคลัง · เซรุ่ม ไม่มีการใช้ → ไม่ต้องเบิก
+    assert rows == [('Para 500', 100), ('ยาจ่ายก่อนรับเข้า', 10), ('Ceftriaxone 1G', 75)]
 
 
 def test_the_app_changed_nothing_in_hosxp(client, db):

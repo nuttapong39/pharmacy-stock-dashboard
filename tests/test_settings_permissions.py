@@ -253,3 +253,12 @@ def test_too_large_upload_stays_on_the_compare_page_with_a_message(app, admin, v
     r = upload(viewer, b'x' * 5000)
     html = r.get_data(as_text=True)
     assert r.status_code == 413 and 'ไฟล์ใหญ่เกินไป' in html and 'enctype="multipart/form-data"' in html
+
+
+def test_admin_sets_the_near_expiry_window_with_history(app, admin):
+    assert ext(app)['plan_settings'].current().expire_months == 3                    # ค่าเริ่มต้น
+    assert 'name="expire_months"' in admin.get('/settings').get_data(as_text=True)
+    admin.post('/settings', data=form(expire_months='6'), headers=ORIGIN)
+    assert ext(app)['plan_settings'].current().expire_months == 6
+    assert ('expire_months', '3', '6') in {(h['key'], h['old_value'], h['new_value']) for h in ext(app)['plan_settings'].history()}
+    assert admin.post('/settings', data=form(expire_months='0'), headers=ORIGIN).status_code == 400

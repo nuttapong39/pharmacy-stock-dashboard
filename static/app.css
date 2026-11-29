@@ -97,7 +97,8 @@ h1, h2, h3 { margin: 0; line-height: 1.25; }
 /* แท็บ: JS ตั้ง data-tab ที่ #live */
 #live .panel { display: none; }
 #live[data-tab="need"] .panel[data-panel="need"], #live[data-tab="all"] .panel[data-panel="all"],
-#live[data-tab="stock"] .panel[data-panel="stock"], #live[data-tab="summary"] .panel[data-panel="summary"] { display: block; }
+#live[data-tab="stock"] .panel[data-panel="stock"], #live[data-tab="summary"] .panel[data-panel="summary"],
+#live[data-tab="expiry"] .panel[data-panel="expiry"] { display: block; }
 
 .sec-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .6rem; font-size: 1.1rem; margin: 1.5rem 0 .7rem; }
 .sec-title .muted { font-size: .88rem; }
@@ -603,3 +604,9 @@ th.sort-asc::after { content: " \25B2"; font-size: .7em; } th.sort-desc::after {
   .print-only { display: block; }
   .grid td:first-child, .grid th:first-child { position: static; }
 }
+/* ── ใกล้หมดอายุ / คลังหลัก (ADR 0006) ── */
+.tab-count-warn { background: var(--out); color: #fff; }
+.tab.is-active .tab-count-warn { background: #fff; color: var(--out); }
+.card-facts .is-short dd { color: var(--out); font-weight: 700; }
+.mini-table tr.is-expired td { color: var(--out); }
+#live .panel[data-panel="expiry"] .sec-title + .tablewrap { margin-bottom: 1.2rem; }

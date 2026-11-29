@@ -27,7 +27,8 @@ CREATE TABLE stock_draw (
     stock_draw_date        date,
     draw_cancel            char(1),
     stock_subdraw_id       integer,
-    stock_transfer_draw_id varchar
+    stock_transfer_draw_id varchar,
+    warehouse_id           integer DEFAULT 1      -- คลังหลักที่จ่ายใบนี้ (sql/06)
 );
 
 CREATE TABLE stock_draw_item (
@@ -80,6 +81,52 @@ CREATE TABLE stock_subdraw_list (
     item_id               integer,
     stock_subdraw_qty     integer,
     stock_package_qty     numeric
+);
+
+-- ── ตารางของ database chk_inventory (ADR 0006) ──
+-- lot ในคลังย่อย: ยอดคงเหลือ = ผลรวม left_qty · วันหมดอายุราย lot
+CREATE TABLE stock_draw_stat (
+    stock_draw_stat_id integer PRIMARY KEY,
+    department_id      integer,
+    item_id            integer,
+    item_lotno         varchar,
+    item_expire        date,
+    left_qty           integer
+);
+
+-- lot ที่รับเข้าคลังย่อยตามใบเบิก: ต้นทุนต่อหน่วย → มูลค่า/ราคา
+CREATE TABLE stock_draw_list (
+    stock_draw_list_id  integer PRIMARY KEY,
+    item_list_id        integer,
+    stock_draw_id       integer,
+    stock_draw_item_id  integer,
+    stock_draw_qty      numeric,
+    stock_draw_left_qty numeric,
+    stock_draw_unitcost numeric,
+    draw_cancel         char(1)
+);
+
+-- lot ในคลังหลัก
+CREATE TABLE stock_item_list (
+    item_list_id  integer PRIMARY KEY,
+    item_id       integer,
+    warehouse_id  integer,
+    item_left_qty integer
+);
+
+CREATE TABLE stock_warehouse (
+    warehouse_id   integer PRIMARY KEY,
+    warehouse_name varchar
+);
+
+-- คำขอตัดสต็อก: HOSxP นับยอดใช้จากตารางนี้ (request_ok = 'Y')
+CREATE TABLE stock_opitemrece_request (
+    stock_opitemrece_request_id integer PRIMARY KEY,
+    department_id    integer,
+    item_id          integer,
+    request_qty      numeric,
+    request_ok       char(1),
+    request_datetime timestamp
 );
 
 -- บัญชีผู้ใช้ HOSxP (ใช้ทดสอบ login) — คอลัมน์ตามที่ IPD Overview ใช้อยู่จริง

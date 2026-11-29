@@ -38,7 +38,7 @@ def fact_row(name='Acyclovir 400 mg', left=854, used=699, days=90, pending=0, pr
         'คลังย่อย': 'ห้องจ่ายยา', 'ชื่อรายการ': name, 'หน่วย': 'tablet', 'ชนิด': 'เวชภัณฑ์ยา',
         'ยอดคงเหลือ': Decimal(left), 'ยอดค้างเบิก': Decimal(pending), 'ยอดใช้': Decimal(used), 'จำนวนวันที่มีข้อมูล': days,
         'ราคาต่อหน่วย': None if price is None else Decimal(str(price)), 'ขนาดบรรจุ': None if pack is None else Decimal(pack),
-        'ชื่อแพ็ค': None, 'มียอดตั้งต้น': True, 'วัสดุไม่ถือสต็อก': False,
+        'ชื่อแพ็ค': None, 'มียอดตั้งต้น': True, 'ยอดหมดอายุแล้ว': 0, 'วัสดุไม่ถือสต็อก': False,
         'รหัสรายการ': item_id(name), 'รหัสคลังย่อย': 1, 'ชื่อสามัญ': None,
     }
     row.update(kw)
@@ -76,6 +76,10 @@ class FakeHosxp:
         self.stock_text = queries[data_mod.STOCK_QUERY].text
         self.detail_text = queries[data_mod.DETAIL_QUERY].text
         self.detail_rows = []
+        self.expiry_text = queries[data_mod.EXPIRY_QUERY].text
+        self.main_text = queries[data_mod.MAIN_QUERY].text
+        self.expiry_rows = []                     # sql/05 ใกล้หมดอายุ
+        self.main_rows = []                       # sql/06 ยอดที่คลังหลัก
         self.fact_rows = fact_rows if fact_rows is not None else [fact_row()]
         self.stock_rows = stock_rows if stock_rows is not None else [stock_row()]
         # login → {'name', 'password' (ไม่เข้ารหัส), 'md5', 'active'}
@@ -97,6 +101,10 @@ class FakeHosxp:
             return list(self.stock_rows)
         if sql == self.detail_text:
             return list(self.detail_rows)
+        if sql == self.expiry_text:
+            return list(self.expiry_rows)
+        if sql == self.main_text:
+            return list(self.main_rows)
         if 'ILIKE' in sql:                                   # ค้นหา officer (หน้าสิทธิ์ผู้ใช้): pattern = %คำค้น% (escape \ % _)
             needle = _unlike((params or {}).get('q', ''))
             return [{'login': k, 'name': o['name']} for k, o in sorted(self.officers.items())

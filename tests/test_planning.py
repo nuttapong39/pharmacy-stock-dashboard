@@ -382,3 +382,38 @@ def test_usage_trend_does_not_warn_for_items_used_under_ten_per_week():
     assert t['diff_pct'] == -100 and t['warn'] is False
     # ช่วงหลังใช้เกิน 10/สัปดาห์ แม้ค่าเฉลี่ยที่ใช้คำนวณยังต่ำ → ยังเตือน
     assert pl.usage_trend(weeks(0, 12, 14, 16, 18, 0), D(5), today=date(2026, 11, 4))['warn'] is True
+
+
+# ── ยาหมดอายุ / ยอดที่คลังหลัก (ADR 0006) ─────────────────────────────
+def test_expired_stock_is_shown_but_not_counted_as_usable():
+    """คงเหลือ 300 แต่หมดอายุแล้ว 200 → วางแผนจากยอดใช้ได้ 100 (ใช้ 70/สัปดาห์ เป้าหมาย 210 → เบิก 110)"""
+    f = {**fact(left=300, used=900, days=90), pl.F_EXPIRED: D(200)}
+    r = one(f)
+    assert r[pl.C_LEFT] == 300                                     # แสดงตรงกับ HOSxP
+    assert r[pl.C_NEED] == 110 and r[pl.C_STATUS] == pl.S_NEED
+    assert 'มีของหมดอายุ 200' in r[pl.C_NOTE]
+    rows, summary = pl.plan([f], PlanParams())
+    assert [x[pl.C_NAME] for x in summary['expired_rows']] == ['ยา']
+
+
+def test_all_expired_stock_means_out_of_stock():
+    r = one({**fact(left=15, used=90, days=90), pl.F_EXPIRED: D(15)})
+    assert r[pl.C_STATUS] == pl.S_OUT and r[pl.C_LEFT] == 15
+
+
+def test_main_store_shortfall_is_flagged_only_when_known():
+    short = one({**fact(left=0, used=900, days=90), pl.F_MAIN_LEFT: D(0), pl.F_MAIN_NAME: 'คลังยา'})
+    assert short[pl.C_MAIN] == 0 and pl.NOTE_MAIN_SHORT in short[pl.C_NOTE] and short['_main_short']
+    enough = one({**fact(left=0, used=900, days=90), pl.F_MAIN_LEFT: D(5000)})
+    assert pl.NOTE_MAIN_SHORT not in enough[pl.C_NOTE]
+    unknown = one(fact(left=0, used=900, days=90))                 # ไม่มีข้อมูลคลังหลัก → ไม่เตือน
+    assert unknown[pl.C_MAIN] is None and pl.NOTE_MAIN_SHORT not in unknown[pl.C_NOTE]
+
+
+def test_expire_months_is_a_whole_number_setting():
+    params, errors = pl.parse_settings({'expire_months': '6'}, PlanParams())
+    assert params.expire_months == 6 and not errors
+    _, errors = pl.parse_settings({'expire_months': '1.5'}, PlanParams())
+    assert errors
+    _, errors = pl.parse_settings({'expire_months': '13'}, PlanParams())
+    assert errors

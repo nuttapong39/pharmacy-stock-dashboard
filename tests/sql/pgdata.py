@@ -82,4 +82,36 @@ def build_data_sql():
     s.append(f"INSERT INTO stock_draw (stock_draw_id, department_id, stock_draw_date, draw_cancel) VALUES (50,3,{d(30)},'N');")
     s.append("INSERT INTO stock_draw_item (stock_draw_item_id, stock_draw_id, item_id, draw_qty, stock_subdraw_list_id) "
              "VALUES (5,50,1,50,NULL);")
+    s.extend(inventory_sql())
     return '\n'.join(s)
+
+
+# ── database chk_inventory (ADR 0006): lot ในคลังย่อย / ต้นทุน lot / คลังหลัก / คำขอตัดสต็อก ──
+#   (คลัง, รายการ, lot, วันหมดอายุ (วันจากวันนี้ ลบ = หมดแล้ว), คงเหลือ, ต้นทุน/หน่วย)
+LOTS = [(1, 1, 'ACY-A', 400, 800, 1.6), (1, 1, 'ACY-B', 45, 54, 1.6),        # Acyclovir 854 · lot B ใกล้หมดอายุ
+        (1, 2, 'CEF-A', 200, 172, 3.0),                                        # Ceftriaxone 172
+        (1, 3, 'PARA-A', 300, 0, 1.0),                                         # Para หมดแล้ว (lot เหลือ 0)
+        (1, 4, 'OMP-A', 500, 500, 2.0),                                        # Omeprazole 500
+        (1, 5, 'ORS-A', 600, 110, 0.5),                                        # ORS 110
+        (1, 6, 'SNK-OLD', -10, 4, 5000), (1, 6, 'SNK-NEW', 60, 5, 5000),       # เซรุ่ม 9 = หมดอายุแล้ว 4 + ใช้ได้ 5
+        (2, 1, 'ACY-W', 400, 777, 1.6),                                        # คลัง 2
+        (3, 1, 'ACY-3', 400, 220, 1.6), (3, 2, 'CEF-3', 400, 200, 3.0)]        # คลัง 3
+# คลังหลัก: (item_list_id, รายการ, คลัง, คงเหลือ) — Ceftriaxone มี 0 → เบิกไม่ได้ · ORS อยู่คลังเวชภัณฑ์ (2)
+MAIN = [(901, 2, 1, 0), (902, 3, 1, 1000), (903, 1, 1, 5000), (904, 5, 2, 300)]
+
+
+def inventory_sql():
+    s = ["INSERT INTO stock_warehouse VALUES (1,'คลังยา'),(2,'คลังเวชภัณฑ์ที่มิใช่ยา');"]
+    s.append('INSERT INTO stock_draw_stat VALUES ' + ','.join(
+        f"({i},{dep},{it},'{lot}',current_date + {exp},{q})" for i, (dep, it, lot, exp, q, _) in enumerate(LOTS, start=1)) + ';')
+    # ต้นทุน lot: item_list ฝั่งคลังย่อย (คลัง 99 คงเหลือ 0 — ไม่กระทบยอดคลังหลัก) ผูกกับใบเบิกของคลังนั้น
+    draw_of = {1: 10, 2: 20, 3: 50}
+    s.append('INSERT INTO stock_item_list VALUES ' + ','.join(
+        f"({100 + i},{it},99,0)" for i, (dep, it, *_r) in enumerate(LOTS, start=1)) + ','
+        + ','.join(f'({i},{it},{wh},{q})' for i, it, wh, q in MAIN) + ';')
+    s.append('INSERT INTO stock_draw_list VALUES ' + ','.join(
+        f"({i},{100 + i},{draw_of[dep]},NULL,{q},{q},{c},'N')" for i, (dep, it, _l, _e, q, c) in enumerate(LOTS, start=1)) + ';')
+    # คำขอตัดสต็อก = แถวจ่ายเดิมทุกแถวที่มีจำนวน (ยอดใช้เท่าเดิม) — แถวจำนวนว่าง (ก่อนเริ่มระบบ) ไม่ใช่คำขอที่ตัดแล้ว
+    s.append('INSERT INTO stock_opitemrece_request (stock_opitemrece_request_id, department_id, item_id, request_qty, request_ok, request_datetime) '
+             "SELECT stock_opitemrece_id, department_id, item_id, qty, 'Y', request_date + time '10:00' FROM stock_opitemrece WHERE qty IS NOT NULL;")
+    return s

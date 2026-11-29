@@ -23,7 +23,8 @@
 {%- endmacro %}
 {% if oob %}<div id="focus" hx-swap-oob="innerHTML">{% include '_focus.html' %}</div>
 <div id="checks" hx-swap-oob="innerHTML">{% include '_checks.html' %}</div>
-{% if not error %}<span id="tab-need-count" class="tab-count" hx-swap-oob="true">{{ summary.need_items if summary.need_items else '' }}</span>{% endif %}{% endif %}
+{% if not error %}<span id="tab-need-count" class="tab-count" hx-swap-oob="true">{{ summary.need_items if summary.need_items else '' }}</span>
+<span id="tab-expiry-count" class="tab-count tab-count-warn" hx-swap-oob="true">{{ expiry.expired|length if expiry and expiry.expired else '' }}</span>{% endif %}{% endif %}
 {% if not error %}
 
   {# ── 1) ต้องเบิกรอบนี้: รายการที่ต้องทำใบเบิก เรียงตามความเร่งด่วน ──────────── #}
@@ -60,13 +61,14 @@
             <div><dt>คงเหลือ</dt><dd>{{ r['ยอดคงเหลือ']|num }}</dd></div>
             <div><dt>ค้างเบิก</dt><dd>{{ r['ยอดค้างเบิก']|num }}</dd></div>
             <div><dt>พอใช้ (สัปดาห์)</dt><dd>{{ r['พอใช้ (สัปดาห์)']|num(1) }}</dd></div>
+            {% if r['คลังหลักมี'] is not none %}<div class="{% if r['_main_short'] %}is-short{% endif %}" title="{{ r['_main_name'] or 'คลังหลัก' }}"><dt>คลังหลักมี</dt><dd>{{ r['คลังหลักมี']|num }}</dd></div>{% endif %}
           </dl>
           {# ที่มาของตัวเลข (เป้าหมาย − คงเหลือ − ค้างเบิก) ดูได้ใน modal · หมายเหตุเป็นป้ายสั้น ชี้ดูข้อความเต็ม #}
           <footer class="card-foot">
             {% if r['ราคา/หน่วย'] is not none %}<span class="card-value">มูลค่า <b>{{ r['มูลค่าเบิก']|num }}</b> บาท</span>
             {% else %}<span class="card-value is-unknown">ไม่ทราบราคา</span>{% endif %}
             {% set notes = (r['หมายเหตุ'] or '').split(' | ')|reject('equalto', '')|reject('equalto', 'ไม่ทราบราคา')|list %}
-            {% if notes %}<ul class="card-tags">{% for n in notes %}<li class="tag{% if n.startswith('ยอดติดลบ') or n.startswith('ไม่มียอด') %} tag-warn{% endif %}" title="{{ n }}">{{ n.split(' (')[0] }}</li>{% endfor %}</ul>{% endif %}
+            {% if notes %}<ul class="card-tags">{% for n in notes %}<li class="tag{% if n.startswith(('ยอดติดลบ', 'ไม่มี lot', 'มีของหมดอายุ', 'คลังหลักมีไม่พอ')) %} tag-warn{% endif %}" title="{{ n }}">{{ n.split(' (')[0] }}</li>{% endfor %}</ul>{% endif %}
           </footer>
         </article>
       {% endfor %}
@@ -84,7 +86,7 @@
         <thead><tr>
           <th>ชื่อรายการ</th>{% if multi_dept %}<th>คลังย่อย</th>{% endif %}<th>สถานะ</th>
           <th class="r">คงเหลือ</th><th class="r">ค้างเบิก</th><th class="r">พอใช้ (สัปดาห์)</th>
-          <th class="r">ควรเบิกเพิ่ม</th><th class="r">มูลค่าเบิก (บาท)</th>
+          <th class="r">ควรเบิกเพิ่ม</th><th class="r">คลังหลักมี</th><th class="r">มูลค่าเบิก (บาท)</th>
         </tr></thead>
         <tbody>
         {% for r in summary.need_list %}
@@ -102,6 +104,7 @@
             <td class="r need" data-label="ควรเบิกเพิ่ม"><strong>{{ r['ควรเบิกเพิ่ม']|num }}</strong>
               <span class="sub how">เป้าหมาย {{ r['เป้าหมายคงคลัง']|num }} − คงเหลือ {{ r['ยอดคงเหลือ']|num }} − ค้างเบิก {{ r['ยอดค้างเบิก']|num }}</span>
               {% if r['หน่วยบรรจุ'] %}<span class="sub">ปัดตามบรรจุ {{ r['หน่วยบรรจุ'] }}</span>{% endif %}</td>
+            <td class="r" data-label="คลังหลักมี">{{ r['คลังหลักมี']|num if r['คลังหลักมี'] is not none else '–' }}</td>
             <td class="r" data-label="มูลค่าเบิก (บาท)">{{ r['มูลค่าเบิก']|num if r['ราคา/หน่วย'] is not none else '–' }}</td>
           </tr>
         {% endfor %}
@@ -128,7 +131,7 @@
           <th class="r" data-sort="num">คงเหลือ</th><th class="r" data-sort="num">ค้างเบิก</th>
           <th class="r" data-sort="num">ใช้/สัปดาห์</th><th class="r" data-sort="num">พอใช้ (สัปดาห์)</th>
           <th class="r" data-sort="num">ควรเบิกเพิ่ม</th><th class="r" data-sort="num">มูลค่าเบิก</th>
-          <th class="r x-col" data-sort="num">ใช้/เดือน</th><th class="r x-col" data-sort="num">เป้าหมายคงคลัง</th>
+          <th class="r x-col" data-sort="num">คลังหลักมี</th><th class="r x-col" data-sort="num">ใช้/เดือน</th><th class="r x-col" data-sort="num">เป้าหมายคงคลัง</th>
           <th class="r x-col" data-sort="num">ราคา/หน่วย</th><th class="r x-col" data-sort="num">มูลค่าคงคลัง</th>
           <th class="r x-col" data-sort="num">มูลค่าส่วนเกิน</th><th class="r x-col" data-sort="num">มูลค่าการใช้/เดือน</th>
           <th class="x-col" data-sort="text">ABC</th>
@@ -150,6 +153,7 @@
             <td class="r" data-label="พอใช้ (สัปดาห์)" data-v="{{ r['พอใช้ (สัปดาห์)'] if r['พอใช้ (สัปดาห์)'] is not none else '' }}">{{ r['พอใช้ (สัปดาห์)']|num(1) }}</td>
             <td class="r need" data-label="ควรเบิกเพิ่ม" data-v="{{ r['ควรเบิกเพิ่ม'] }}"><strong>{{ r['ควรเบิกเพิ่ม']|num }}</strong>{% if r['หน่วยบรรจุ'] %}<span class="sub">บรรจุ {{ r['หน่วยบรรจุ'] }}</span>{% endif %}</td>
             <td class="r" data-label="มูลค่าเบิก" data-v="{{ r['มูลค่าเบิก'] }}">{{ r['มูลค่าเบิก']|num }}</td>
+            <td class="r x-col" data-label="คลังหลักมี" data-v="{{ r['คลังหลักมี'] if r['คลังหลักมี'] is not none else '' }}">{{ r['คลังหลักมี']|num if r['คลังหลักมี'] is not none else '–' }}</td>
             <td class="r x-col" data-label="ใช้/เดือน" data-v="{{ r['ใช้เฉลี่ย/เดือน'] }}">{{ r['ใช้เฉลี่ย/เดือน']|num(1) }}</td>
             <td class="r x-col" data-label="เป้าหมายคงคลัง" data-v="{{ r['เป้าหมายคงคลัง'] }}">{{ r['เป้าหมายคงคลัง']|num }}</td>
             <td class="r x-col" data-label="ราคา/หน่วย" data-v="{{ r['ราคา/หน่วย'] if r['ราคา/หน่วย'] is not none else '' }}">{{ r['ราคา/หน่วย']|num(2) }}</td>
@@ -201,6 +205,41 @@
         </tbody>
       </table>
     </div>
+  </section>
+
+  {# ── 4) ใกล้หมดอายุ: lot ที่หมดอายุแล้ว / ภายใน N เดือน (sql/05) ──────────────── #}
+  <section class="panel" data-panel="expiry">
+  {% macro lot_table(rows) %}
+    <div class="tablewrap">
+      <table class="grid">
+        <thead><tr><th>ชื่อรายการ</th>{% if multi_dept %}<th>คลังย่อย</th>{% endif %}<th>เลขที่ lot</th><th>วันหมดอายุ</th>
+          <th class="r">เหลือ (วัน)</th><th class="r">คงเหลือ</th><th class="r">มูลค่า (บาท)</th></tr></thead>
+        <tbody>
+        {% for e in rows %}
+          <tr class="{% if e['เหลือ (วัน)'] < 0 %}st-out{% elif e['เหลือ (วัน)'] <= 30 %}st-low{% endif %}"{{ open_item(e, row=True) }}>
+            <td class="c-name" data-label="ชื่อรายการ"><span class="nm">{{ e['ชื่อรายการ'] }}</span><span class="sub">{{ e['หน่วย'] }}</span></td>
+            {% if multi_dept %}<td class="muted" data-label="คลังย่อย">{{ e['คลังย่อย'] }}</td>{% endif %}
+            <td data-label="เลขที่ lot">{{ e['เลขที่ lot'] or '–' }}</td>
+            <td data-label="วันหมดอายุ">{{ e['วันหมดอายุ']|thdate }}</td>
+            <td class="r" data-label="เหลือ (วัน)">{% if e['เหลือ (วัน)'] < 0 %}<span class="badge st-out">หมดแล้ว {{ -e['เหลือ (วัน)'] }} วัน</span>{% else %}{{ e['เหลือ (วัน)']|num }}{% endif %}</td>
+            <td class="r" data-label="คงเหลือ"><strong>{{ e['คงเหลือ']|num }}</strong></td>
+            <td class="r" data-label="มูลค่า (บาท)">{{ e['มูลค่า']|num(2) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endmacro %}
+  {% if expiry is none %}
+    <div class="banner banner-warn" role="status">{{ icon('alert') }}<span>ดึงข้อมูลวันหมดอายุจาก HOSxP ไม่ได้ในขณะนี้</span></div>
+  {% else %}
+    <h2 class="sec-title">หมดอายุแล้ว <span class="count-pill">{{ expiry.expired|length }} lot</span>
+      <span class="muted">มูลค่า {{ expiry.expired_value|num(2) }} บาท · ยังอยู่ในยอดคงเหลือของ HOSxP แต่ไม่นับเป็นยอดใช้ได้ในการวางแผนเบิก</span></h2>
+    {% if expiry.expired %}{{ lot_table(expiry.expired) }}{% else %}<div class="empty">{{ icon('st-ok') }}<span>ไม่มียาที่หมดอายุค้างในคลัง</span></div>{% endif %}
+    <h2 class="sec-title">หมดอายุภายใน {{ expiry.months }} เดือน <span class="count-pill count-pill-brand">{{ expiry.soon|length }} lot</span>
+      <span class="muted">มูลค่า {{ expiry.soon_value|num(2) }} บาท · เรียงจากหมดอายุก่อน — ปรับจำนวนเดือนได้ในหน้าตั้งค่า</span></h2>
+    {% if expiry.soon %}{{ lot_table(expiry.soon) }}{% else %}<div class="empty">{{ icon('st-ok') }}<span>ไม่มียาที่จะหมดอายุภายใน {{ expiry.months }} เดือน</span></div>{% endif %}
+  {% endif %}
   </section>
 
   {# ── 4) สรุปมูลค่า: ตัวเลขรอง ตารางสรุป กราฟ หมายเหตุสูตร ─────────────────── #}

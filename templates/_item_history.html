@@ -43,8 +43,20 @@
       <thead><tr><th>วันที่</th><th class="r">จำนวน ({{ r['หน่วย'] }})</th></tr></thead>
       <tbody>{% for d in receipts %}<tr><td>{{ d['วันที่']|thdate }}</td><td class="r">{{ d['จำนวน']|num }}</td></tr>{% endfor %}</tbody>
     </table>
-    {% else %}<p class="muted">ไม่เคยเบิกเข้าคลังย่อยนี้</p>{% endif %}
+    {% else %}<p class="muted">ยังไม่มีใบเบิกเข้าคลังย่อยนี้ — ของที่มีมาจากยอดยกมาหรือรับเข้าอื่น</p>{% endif %}
   </div>
+</section>
+<section class="m-sec">
+  <h3>lot ในคลัง <span class="muted">(เรียงตามวันหมดอายุ)</span></h3>
+  {% if lots %}
+  <table class="mini-table">
+    <thead><tr><th>เลขที่ lot</th><th>วันหมดอายุ</th><th class="r">คงเหลือ ({{ r['หน่วย'] }})</th></tr></thead>
+    <tbody>{% for l in lots %}{% set exp = l['วันที่'] %}
+      <tr{% if exp and exp < today %} class="is-expired"{% endif %}><td>{{ l['เลขที่ lot'] or '–' }}</td>
+        <td>{{ exp|thdate if exp else 'ไม่ระบุ' }}{% if exp and exp < today %} <span class="tag tag-warn">หมดอายุแล้ว</span>{% elif exp and exp < soon %} <span class="tag">ใกล้หมดอายุ</span>{% endif %}</td>
+        <td class="r">{{ l['จำนวน']|num }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="muted">ไม่มี lot ที่ยังมีของ</p>{% endif %}
 </section>
 {% if stale %}<p class="muted">แสดงข้อมูลล่าสุดที่มี — ติดต่อ HOSxP ไม่ได้ในขณะนี้</p>{% endif %}
 {% endif %}

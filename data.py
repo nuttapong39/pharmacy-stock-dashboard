@@ -10,9 +10,14 @@ import planning
 PLAN_QUERY = '02_คำนวณอัตราการใช้'
 STOCK_QUERY = '01_THOSxPInventoryStockDepartmentI'
 DETAIL_QUERY = '04_รายละเอียดรายการ'
-# ค่าใน params ที่แอปใส่เองต่อคำขอ (ไม่ได้มาจาก .env) — รายการที่ผู้ใช้กดดูรายละเอียด
-REQUEST_PARAMS = ('item_id',)
-DETAIL_COLUMNS = ('ส่วน', 'วันที่', 'จำนวน', 'ได้แล้ว', 'ค้าง')
+EXPIRY_QUERY = '05_ใกล้หมดอายุ'
+MAIN_QUERY = '06_คลังหลัก'
+# ค่าใน params ที่แอปใส่เองต่อคำขอ (ไม่ได้มาจาก .env) — รายการที่ผู้ใช้กดดูรายละเอียด · ช่วงใกล้หมดอายุจากหน้าตั้งค่า
+REQUEST_PARAMS = ('item_id', 'expire_months')
+DETAIL_COLUMNS = ('ส่วน', 'วันที่', 'จำนวน', 'ได้แล้ว', 'ค้าง', 'เลขที่ lot')
+EXPIRY_COLUMNS = ('คลังย่อย', 'ชื่อรายการ', 'หน่วย', 'เลขที่ lot', 'วันหมดอายุ', 'เหลือ (วัน)', 'คงเหลือ', 'มูลค่า',
+                  'รหัสรายการ', 'รหัสคลังย่อย')
+MAIN_COLUMNS = ('รหัสคลังย่อย', 'รหัสรายการ', 'รหัสคลังหลัก', 'คลังหลัก', 'คลังหลักมี')
 
 PLAN_FACT_COLUMNS = planning.FACT_COLUMNS
 C_DATA_DAYS = planning.F_DAYS
@@ -49,7 +54,28 @@ class Data:
     def stock(self):
         return self._run(STOCK_QUERY)
 
+    def expiry(self, months):
+        """sql/05 lot ที่หมดอายุแล้ว/ภายใน months เดือน — แคชแยกตามจำนวนเดือน"""
+        return self._run(EXPIRY_QUERY, f'{EXPIRY_QUERY}:{months}', expire_months=months)
+
+    def main_store(self):
+        """sql/06 ยอดที่คลังหลักต่อรายการ"""
+        return self._run(MAIN_QUERY)
+
     def item_detail(self, department_id, item_id):
         """sql/04 ของรายการเดียว (ยอดใช้รายสัปดาห์ ใบเบิกค้าง รับเข้าล่าสุด) — แคชแยกต่อรายการ 5 นาที ดึงเมื่อมีคนกดดูเท่านั้น"""
         return self._run(DETAIL_QUERY, f'{DETAIL_QUERY}:{department_id}:{item_id}',
                          department_id=department_id, item_id=item_id)
+
+
+def with_main_store(fact_rows, main_rows):
+    """แนบยอดที่คลังหลัก (sql/06) เข้า fact ของ sql/02 ตาม (คลังย่อย, รายการ) — ไม่มีข้อมูล = ไม่ทราบ"""
+    if main_rows is None:                  # ดึงไม่ได้ = ไม่ทราบยอดคลังหลัก (ไม่เตือน)
+        return list(fact_rows)
+    by_key = {(r['รหัสคลังย่อย'], r['รหัสรายการ']): r for r in main_rows}
+    out = []
+    for f in fact_rows:
+        m = by_key.get((f.get(planning.F_DEPT_ID), f.get(planning.F_ITEM_ID)))
+        out.append({**f, planning.F_MAIN_LEFT: m['คลังหลักมี'] if m else None,
+                    planning.F_MAIN_NAME: m['คลังหลัก'] if m else None})
+    return out

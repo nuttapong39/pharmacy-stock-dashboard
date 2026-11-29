@@ -9,11 +9,11 @@ from decimal import Decimal, InvalidOperation
 import appdb
 from planning import PlanParams
 
-KEYS = ('cycle_weeks', 'reserve_weeks', 'overstock_weeks', 'show_minmax', 'min_months', 'max_months')
+KEYS = ('cycle_weeks', 'reserve_weeks', 'overstock_weeks', 'show_minmax', 'min_months', 'max_months', 'expire_months')
 LABELS = {
     'cycle_weeks': 'รอบการเบิก (สัปดาห์)', 'reserve_weeks': 'สัปดาห์สำรอง', 'overstock_weeks': 'เกณฑ์เกินคลัง (สัปดาห์)',
     'show_minmax': 'แสดงคอลัมน์ Min/Max คู่กัน', 'min_months': 'Min (เดือน)', 'max_months': 'Max (เดือน)',
-    'compare_page': 'หน้าเทียบยอดกับ HOSxP',
+    'expire_months': 'ใกล้หมดอายุ (เดือน)', 'compare_page': 'หน้าเทียบยอดกับ HOSxP',
 }
 # สวิตช์เปิด/ปิดเครื่องมือ (ไม่ใช่ค่าวางแผน) — เก็บตารางเดียวกับค่ามาตรฐาน พร้อมประวัติ · ค่าเริ่มต้น = ปิด
 TOOL_KEYS = ('compare_page',)

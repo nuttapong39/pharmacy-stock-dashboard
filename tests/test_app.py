@@ -178,7 +178,7 @@ def test_all_tab_defaults_to_core_columns_and_hides_the_extra_ones(logged, fake)
     html = logged.get('/').get_data(as_text=True)
     table = html.split('id="plan-table"')[1].split('</table>')[0]
     head = table.split('</thead>')[0]
-    assert head.count('x-col') == 7 and 'data-toggle-cols="#plan-table"' in html           # ใช้/เดือน เป้าหมาย ราคา 3 มูลค่า ABC
+    assert head.count('x-col') == 8 and 'data-toggle-cols="#plan-table"' in html           # คลังหลักมี ใช้/เดือน เป้าหมาย ราคา 3 มูลค่า ABC
     assert 'show-extra' not in html.split('id="plan-table"')[0][-200:]
 
 
@@ -639,3 +639,55 @@ def test_detail_history_draws_the_calc_average_line(logged, fake):
                         for i, q in ((2, 200), (1, 100), (0, 50))]
     html = logged.get(detail_url('ยาตัวอย่าง', '/history')).get_data(as_text=True)
     assert 'class="wk-avg"' in html and 'y1="50.00"' in html                 # 100/สัปดาห์ จากแท่งสูงสุด 200
+
+
+# ── ใกล้หมดอายุ / คลังหลัก (ADR 0006) ─────────────────────────────
+def expiry_row(name, days_left, qty=10, value='100.00', item=None):
+    from datetime import date, timedelta
+    return {'คลังย่อย': 'ห้องจ่ายยา', 'ชื่อรายการ': name, 'หน่วย': 'vial', 'เลขที่ lot': f'L-{name}',
+            'วันหมดอายุ': date.today() + timedelta(days=days_left), 'เหลือ (วัน)': days_left, 'คงเหลือ': qty,
+            'มูลค่า': Decimal(value), 'รหัสรายการ': item or item_id(name), 'รหัสคลังย่อย': 1}
+
+
+def test_expiry_tab_splits_expired_and_soon_with_a_count_on_the_tab(logged, fake):
+    fake.expiry_rows = [expiry_row('เซรุ่มงูเห่า', -14, 6, '6757.92'), expiry_row('Nortriptyline 25mg', 13, 507, '481.65')]
+    html = logged.get('/').get_data(as_text=True)
+    assert 'data-tab="expiry"' in html and re.search(r'id="tab-expiry-count">1<', html)          # จำนวน lot ที่หมดอายุแล้ว
+    panel = html.split('data-panel="expiry"')[1].split('data-panel="summary"')[0]
+    expired, soon = panel.split('หมดอายุภายใน 3 เดือน')
+    assert 'เซรุ่มงูเห่า' in expired and 'หมดแล้ว 14 วัน' in expired and '6,757.92' in expired
+    assert 'Nortriptyline 25mg' in soon and 'Nortriptyline 25mg' not in expired
+
+
+def test_expiry_tab_uses_the_saved_number_of_months(app, logged, fake):
+    app.extensions['pharmacy']['plan_settings'].save(planning_params(expire_months=6), 'admin1')
+    logged.get('/')
+    sql, params = next(c for c in fake.calls if c[0] == fake.expiry_text)
+    assert params['expire_months'] == 6
+
+
+def test_expiry_outage_does_not_break_the_dashboard(logged, fake, monkeypatch):
+    real = fake.fetch
+
+    def flaky(sql, params=None):
+        if sql in (fake.expiry_text, fake.main_text):
+            from hosxp import HosxpError
+            raise HosxpError('down')
+        return real(sql, params)
+    monkeypatch.setattr(fake, 'fetch', flaky)
+    r = logged.get('/')
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'ดึงข้อมูลวันหมดอายุจาก HOSxP ไม่ได้' in html and 'รายการที่ต้องเบิก' in html
+
+
+def test_need_card_shows_main_store_stock_and_warns_when_short(logged, fake):
+    fake.fact_rows = [fact_row('หมดของ', left=0, used=400, days=28)]
+    fake.main_rows = [{'รหัสคลังย่อย': 1, 'รหัสรายการ': item_id('หมดของ'), 'รหัสคลังหลัก': 1, 'คลังหลัก': 'คลังยา', 'คลังหลักมี': 0}]
+    html = logged.get('/').get_data(as_text=True)
+    card = html.split('<article class="need-card')[1].split('</article>')[0]
+    assert 'คลังหลักมี' in card and 'is-short' in card and 'คลังหลักมีไม่พอ' in card
+
+
+def planning_params(**kw):
+    from dataclasses import replace
+    return replace(planning.PlanParams(), **{k: Decimal(v) for k, v in kw.items()})

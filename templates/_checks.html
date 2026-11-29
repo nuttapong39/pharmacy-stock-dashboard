@@ -12,7 +12,7 @@
     {% if hidden %}ซ่อนวัสดุที่ไม่ได้ถือสต็อก {{ hidden|length }} รายการ{% endif %}</summary>
   <div class="checks-body">
     {% if summary.unknown_price_rows %}
-    <p><strong>ต้องเบิกแต่ไม่ทราบราคา</strong> (ไม่มีใบ manual ที่อนุมัติ) — ไม่ถูกนับในมูลค่าเบิก:
+    <p><strong>ต้องเบิกแต่ไม่ทราบราคา</strong> (ไม่มีต้นทุน lot ในคลัง) — ไม่ถูกนับในมูลค่าเบิก:
       {% for r in summary.unknown_price_rows %}{{ r['ชื่อรายการ'] }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
     {% endif %}
     {% if summary.negative_rows %}

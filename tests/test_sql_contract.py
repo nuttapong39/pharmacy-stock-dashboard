@@ -47,6 +47,7 @@ def test_every_column_key_used_in_templates_exists():
     for name in ('_live.html',):
         used |= set(re.findall(r"r\['([^']+)'\]", (config.BASE_DIR / 'templates' / name).read_text(encoding='utf-8')))
     assert used, 'ไม่พบคอลัมน์ในเทมเพลต — regex ผิด?'
+    used = {k for k in used if not k.startswith('_')}         # ค่าภายในของแถวแผน (_main_short ฯลฯ) ไม่ใช่คอลัมน์
     assert not (used - available), used - available
 
 

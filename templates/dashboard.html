@@ -44,6 +44,7 @@
   <button type="button" class="tab is-active" data-tab="need" role="tab" aria-selected="true">{{ icon('plan') }}<span>ต้องเบิกรอบนี้</span><span class="tab-count" id="tab-need-count">{{ summary.need_items if summary and summary.need_items else '' }}</span></button>
   <button type="button" class="tab" data-tab="all" role="tab" aria-selected="false">{{ icon('overview') }}<span>ทุกรายการ</span></button>
   <button type="button" class="tab" data-tab="stock" role="tab" aria-selected="false">{{ icon('stock') }}<span>ยอดคงเหลือ</span></button>
+  <button type="button" class="tab" data-tab="expiry" role="tab" aria-selected="false">{{ icon('calendar') }}<span>ใกล้หมดอายุ</span><span class="tab-count tab-count-warn" id="tab-expiry-count">{{ expiry.expired|length if expiry and expiry.expired else '' }}</span></button>
   <button type="button" class="tab" data-tab="summary" role="tab" aria-selected="false">{{ icon('wallet') }}<span>สรุปมูลค่า</span></button>
 </nav>
 

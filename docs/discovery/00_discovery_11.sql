@@ -56,6 +56,7 @@ WITH it AS (
     SELECT item_id, item_name FROM stock_item
     WHERE item_name IN ('Trazodone 50mg', 'Gemfibrozil 300mg', 'Sodium Valproate 200mg', 'Paracetamol 500mg',
                         'Tramadol 50mg', 'Albendazole 200mg', 'Syringe Disp. 3mL.', 'Urine Bag Adult')
+       OR item_id = 963   -- ยาอมมะแว้ง (20เม็ด/ซอง): ยอดเพิ่ม ~53 ซอง ระหว่าง 11-12 พ.ย. โดยไม่มีใบเบิก
 )
 SELECT it.item_name, 'dep_donation' AS src, d.stock_dep_donation_date AS d, l.qty AS qty, d.donation_note::varchar(80) AS note
 FROM stock_dep_donation_list l JOIN stock_dep_donation d ON d.stock_dep_donation_id = l.stock_dep_donation_id JOIN it ON it.item_id = l.item_id
