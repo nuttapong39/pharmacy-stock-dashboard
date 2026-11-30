@@ -1,6 +1,7 @@
 {% extends 'layout.html' %}
 {% block title %}ตั้งค่า · Dashboard คลังยา{% endblock %}
 {% block heading %}ตั้งค่า{% endblock %}
+{% block head %}{% for f in font_css %}<link rel="stylesheet" href="{{ url_for('static', filename=f) }}">{% endfor %}{% endblock %}
 {% block subheading %}ค่ามาตรฐานที่ทุกคนเห็นบน Dashboard · บันทึกในระบบนี้เท่านั้น ไม่แก้ไขข้อมูลใน HOSxP{% endblock %}
 {% block content %}
 {% if saved %}<div class="alert alert-ok" role="status">{{ icon('st-ok') }}<span>บันทึกค่ามาตรฐานแล้ว — ทุกคนเห็นค่าใหม่ทันที</span></div>{% endif %}
@@ -63,6 +64,20 @@
         <span>เปิดหน้า "เทียบยอด HOSxP"</span></label>
       <p class="help small">ให้ทุกคนอัปโหลดไฟล์ export คลังย่อยจาก HOSxP (.xls/.xlsx) เพื่อเทียบยอดคงเหลือกับ Dashboard ทีละรายการ — ระบบอ่านไฟล์แล้วทิ้ง ไม่เก็บไฟล์</p>
     </fieldset>
+
+    <fieldset class="panel font-panel" {% if not can_edit_settings %}disabled{% endif %}>
+      <legend>ฟอนต์ของระบบ</legend>
+      <p class="help small">มีผลกับทุกคน · ฟอนต์จาก Google Fonts เก็บไว้ในระบบแล้ว ใช้ได้แม้ไม่มีอินเทอร์เน็ต · เลือกแล้วหน้านี้แสดงตัวอย่างทันที กด "บันทึก" เพื่อใช้จริง</p>
+      <div class="font-list" role="radiogroup" aria-label="ฟอนต์ของระบบ">
+        {% for slug, name in font_choices.items() %}
+        <label class="font-opt{% if slug == ui_font %} is-current{% endif %}">
+          <input type="radio" name="ui_font" value="{{ slug }}"{% if slug == ui_font %} checked{% endif %}>
+          <span class="font-sample{% if slug != 'system' %} font-preview-{{ slug }}{% endif %}">
+            <b>{{ name }}</b><span>ต้องเบิกรอบนี้ 29 รายการ · มูลค่า 56,837 บาท</span></span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
   </div>
   {% if can_edit_settings %}
   <div class="form-actions"><button type="submit" class="btn btn-primary">บันทึกค่ามาตรฐาน</button>
@@ -78,8 +93,8 @@
     <tbody>
     {% for h in history %}
       <tr><td>{{ h.changed_at|thdatetime }}</td><td>{{ h.changed_by }}</td><td>{{ h.label }}</td>
-          <td class="r">{{ h.old_value if h.key not in on_off_keys else ('เปิด' if h.old_value == '1' else 'ปิด') }}</td>
-          <td class="r">{{ h.new_value if h.key not in on_off_keys else ('เปิด' if h.new_value == '1' else 'ปิด') }}</td></tr>
+          <td class="r">{{ font_choices.get(h.old_value, h.old_value) if h.key == 'ui_font' else (h.old_value if h.key not in on_off_keys else ('เปิด' if h.old_value == '1' else 'ปิด')) }}</td>
+          <td class="r">{{ font_choices.get(h.new_value, h.new_value) if h.key == 'ui_font' else (h.new_value if h.key not in on_off_keys else ('เปิด' if h.new_value == '1' else 'ปิด')) }}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>

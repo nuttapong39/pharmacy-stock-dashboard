@@ -287,3 +287,32 @@ def test_mobile_more_menu_lists_only_the_pages_the_user_may_open(admin, viewer):
     assert 'href="/more" aria-current="page"' in html
     menu = viewer.get('/more').get_data(as_text=True).split('class="panel more-list"')[1].split('</nav>')[0]
     assert 'สิทธิ์ผู้ใช้' not in menu and 'ตั้งค่า' not in menu
+
+
+def test_admin_picks_a_system_font_for_everyone_with_history(app, admin, viewer):
+    page = admin.get('/settings').get_data(as_text=True)
+    assert 'name="ui_font" value="system" checked' in page and 'value="kanit"' in page and 'fonts/kanit.css' in page
+    assert 'class="app"' in viewer.get('/need').get_data(as_text=True)                  # ยังไม่เลือก = ฟอนต์ของเครื่อง
+    admin.post('/settings', data=form(ui_font='kanit'), headers=ORIGIN)
+    html = viewer.get('/need').get_data(as_text=True)
+    assert '<body class="app font-kanit">' in html and 'href="/static/fonts/kanit.css"' in html
+    assert 'fonts/sarabun.css' not in html                                              # โหลดเฉพาะฟอนต์ที่เลือก
+    history = ext(app)['plan_settings'].history()
+    assert ('ui_font', 'system', 'kanit') in {(h['key'], h['old_value'], h['new_value']) for h in history}
+
+
+def test_unknown_font_falls_back_to_the_system_font(app, admin):
+    admin.post('/settings', data=form(ui_font='../../etc/passwd'), headers=ORIGIN)
+    assert ext(app)['plan_settings'].ui_font() == 'system'
+    assert 'font-' not in admin.get('/need').get_data(as_text=True).split('<body')[1].split('>')[0]
+
+
+def test_every_font_choice_has_its_files_in_static():
+    import config
+    import fonts
+    for slug in fonts.FONTS:
+        css = config.BASE_DIR / 'static' / 'fonts' / f'{slug}.css'
+        text = css.read_text(encoding='utf-8')
+        assert f'body.font-{slug}' in text and 'https://' not in text                     # ไม่ดึงจากภายนอกตอนเปิดเว็บ
+        for ref in __import__('re').findall(r'url\(([^)]+)\)', text):
+            assert (css.parent / ref).is_file(), ref

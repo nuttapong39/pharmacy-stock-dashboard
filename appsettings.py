@@ -7,20 +7,25 @@ from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 
 import appdb
+import fonts
 from planning import PlanParams
 
 KEYS = ('cycle_weeks', 'reserve_weeks', 'overstock_weeks', 'show_minmax', 'min_months', 'max_months', 'expire_months')
 LABELS = {
     'cycle_weeks': 'รอบการเบิก (สัปดาห์)', 'reserve_weeks': 'สัปดาห์สำรอง', 'overstock_weeks': 'เกณฑ์เกินคลัง (สัปดาห์)',
     'show_minmax': 'แสดงคอลัมน์ Min/Max คู่กัน', 'min_months': 'Min (เดือน)', 'max_months': 'Max (เดือน)',
-    'expire_months': 'ใกล้หมดอายุ (เดือน)', 'compare_page': 'หน้าเทียบยอดกับ HOSxP',
+    'expire_months': 'ใกล้หมดอายุ (เดือน)', 'compare_page': 'หน้าเทียบยอดกับ HOSxP', 'ui_font': 'ฟอนต์ของระบบ',
 }
 # สวิตช์เปิด/ปิดเครื่องมือ (ไม่ใช่ค่าวางแผน) — เก็บตารางเดียวกับค่ามาตรฐาน พร้อมประวัติ · ค่าเริ่มต้น = ปิด
 TOOL_KEYS = ('compare_page',)
 ON_OFF_KEYS = ('show_minmax',) + TOOL_KEYS
+# หน้าตาของระบบ (ข้อความ ไม่ใช่ตัวเลข) — มีผลกับทุกคน · ค่าเริ่มต้น = ฟอนต์ของเครื่อง
+TEXT_KEYS = ('ui_font',)
 
 
 def _to_text(key, value):
+    if key in TEXT_KEYS:
+        return str(value)
     if key in ON_OFF_KEYS:
         return '1' if value else '0'
     return format(Decimal(value).normalize(), 'f')
@@ -70,11 +75,18 @@ class PlanSettings:
         stored = self._stored()
         return {k: (stored[k]['value'] == '1') if k in stored else False for k in TOOL_KEYS}
 
-    def save(self, params, login, tools=None):
-        """บันทึกค่ามาตรฐาน (+ สวิตช์เครื่องมือถ้าส่งมา) คืนรายการ key ที่เปลี่ยนจริง — ไม่เปลี่ยนก็ไม่เขียนประวัติ"""
+    def ui_font(self):
+        """ฟอนต์ของระบบที่เลือกไว้ (slug ใน fonts.CHOICES) — ยังไม่เคยเลือก/ค่าเสีย = ฟอนต์ของเครื่อง"""
+        row = self._stored().get('ui_font')
+        return fonts.valid(row['value']) if row else fonts.SYSTEM
+
+    def save(self, params, login, tools=None, ui_font=None):
+        """บันทึกค่ามาตรฐาน (+ สวิตช์เครื่องมือ / ฟอนต์ ถ้าส่งมา) คืนรายการ key ที่เปลี่ยนจริง — ไม่เปลี่ยนก็ไม่เขียนประวัติ"""
         old, old_tools = self.current(), self.tools()
         pairs = [(k, getattr(old, k), getattr(params, k)) for k in KEYS]
         pairs += [(k, old_tools[k], bool(tools[k])) for k in TOOL_KEYS if tools is not None and k in tools]
+        if ui_font is not None:
+            pairs.append(('ui_font', self.ui_font(), fonts.valid(ui_font)))
         now = self._clock()
         changed = []
         conn = appdb.connect(self.settings.app_db_path)

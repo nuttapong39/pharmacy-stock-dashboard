@@ -181,6 +181,12 @@
     set('need', fmt(Math.max(target - 80, 0))); set('over', fmt(100 * over)); set('overw', String(over));
   }
   if (settingsForm) settingsForm.addEventListener('input', updateExample);
+  // เลือกฟอนต์: แสดงตัวอย่างทั้งหน้าทันที (ยังไม่บันทึก) — ไฟล์ฟอนต์ทุกตัวโหลดไว้แล้วในหน้าตั้งค่า
+  if (settingsForm) settingsForm.addEventListener('change', function (e) {
+    if (e.target.name !== 'ui_font') return;
+    Array.prototype.slice.call(document.body.classList).forEach(function (c) { if (c.indexOf('font-') === 0) document.body.classList.remove(c); });
+    if (e.target.value !== 'system') document.body.classList.add('font-' + e.target.value);
+  });
 
   // ── หน้าต่างรายละเอียดรายการ: กดการ์ด/แถวที่มี data-item · ดูอย่างเดียว ──
   var modal = document.getElementById('item-modal');

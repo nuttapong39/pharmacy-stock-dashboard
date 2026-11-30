@@ -12,6 +12,7 @@ import compare_export
 import config
 import data as data_mod
 import export
+import fonts
 import overview
 import permissions as perm_mod
 import planning
@@ -86,8 +87,9 @@ def create_app(settings=None, hosxp=None, queries=None):
     @app.context_processor
     def _permission_context():
         login = session.get('login')
+        ui_font = plan_settings.ui_font()                 # ฟอนต์ของระบบ (หน้าตั้งค่า) — มีผลกับทุกคน
         return {'can_edit_settings': perms.can_edit_settings(login), 'is_admin': perms.is_admin(login),
-                'hospital_name': settings.hospital_name,
+                'hospital_name': settings.hospital_name, 'ui_font': ui_font, 'ui_font_css': fonts.css_file(ui_font),
                 'compare_on': bool(login) and plan_settings.tools()['compare_page']}
 
     def optional(loader):
@@ -301,7 +303,8 @@ def create_app(settings=None, hosxp=None, queries=None):
         return {'params': params, 'errors': errors or [], 'saved': saved, 'warnings': planning.check_params(params),
                 'last_update': plan_settings.last_update(), 'history': plan_settings.history(),
                 'defaults_env': plan_settings.defaults(), 'fields': appsettings.LABELS,
-                'tools': plan_settings.tools(), 'on_off_keys': appsettings.ON_OFF_KEYS, 'page': 'settings'}
+                'tools': plan_settings.tools(), 'on_off_keys': appsettings.ON_OFF_KEYS, 'page': 'settings',
+                'font_choices': fonts.CHOICES, 'font_css': [fonts.css_file(k) for k in fonts.FONTS]}
 
     @app.get('/settings')
     def settings_page():
@@ -316,7 +319,7 @@ def create_app(settings=None, hosxp=None, queries=None):
         if errors:                                       # คำเตือน (check_params) บันทึกได้ — error ช่วงค่าเท่านั้นที่ห้าม
             return render_template('settings.html', **settings_context(params, errors)), 400
         tools = {k: request.form.get(k) == '1' for k in appsettings.TOOL_KEYS}     # ไม่ติ๊ก = ปิด
-        plan_settings.save(params, login, tools=tools)
+        plan_settings.save(params, login, tools=tools, ui_font=request.form.get('ui_font', fonts.SYSTEM))
         return redirect(url_for('settings_page', saved=1))
 
     # ── เทียบยอดกับไฟล์ export ของ HOSxP (เปิด/ปิดในหน้าตั้งค่า · ทุกคนที่ login ใช้ได้เมื่อเปิด) ──────

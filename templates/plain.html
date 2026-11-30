@@ -8,8 +8,10 @@
   <title>{% block title %}Dashboard คลังยา{% endblock %}</title>
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
+  {% if ui_font_css %}<link rel="stylesheet" href="{{ url_for('static', filename=ui_font_css) }}">{% endif %}
+  {% block head %}{% endblock %}
 </head>
-<body class="plain">
+<body class="plain{% if ui_font_css %} font-{{ ui_font }}{% endif %}">
 {% include '_sprite.html' %}
 <main class="plain-card">
   <div class="plain-brand">

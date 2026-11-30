@@ -4,6 +4,7 @@
   python manage.py check-hosxp         ต่อ HOSxP: ต้องเป็น read_only = on และอ่านตารางที่ใช้ได้ครบ
   python manage.py run <ตัวอักษรต้นชื่อไฟล์ sql> [จำนวนแถว]   รัน SQL แล้วพิมพ์ผล (เช่น: run 03)
   python manage.py compare-export <ไฟล์ .xls/.xlsx>   เทียบยอดคงเหลือกับไฟล์ export คลังย่อยของ HOSxP
+  python manage.py fetch-fonts [slug ...]   ดาวน์โหลดฟอนต์ที่เลือกได้ในหน้าตั้งค่าจาก Google Fonts ลง static/fonts/ (เครื่อง dev ที่ออกเน็ตได้)
 """
 import sys
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 import compare_export
 import config
 import data as data_mod
+import fonts
 import sqlfiles
 from hosxp import Hosxp, HosxpError, assert_select_only
 
@@ -119,6 +121,13 @@ def cmd_compare_export(path):
     return 0 if report.passed else 1
 
 
+def cmd_fetch_fonts(*slugs):
+    for slug in slugs or fonts.FONTS:
+        n, size = fonts.fetch(slug)
+        print(f'{slug}: {n} ไฟล์ {size / 1024:.0f} KB')
+    return 0
+
+
 def main(argv):
     if len(argv) < 2:
         print(__doc__); return 2
@@ -129,6 +138,8 @@ def main(argv):
         return cmd_check_hosxp()
     if cmd == 'run' and len(argv) >= 3:
         return cmd_run(*argv[2:4])
+    if cmd == 'fetch-fonts':
+        return cmd_fetch_fonts(*argv[2:])
     if cmd == 'compare-export' and len(argv) == 3:
         return cmd_compare_export(argv[2])
     print(__doc__)

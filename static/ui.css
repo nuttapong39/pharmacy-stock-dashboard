@@ -571,3 +571,15 @@ body.plain { display: grid; place-items: center; min-height: 100vh; padding: 1re
 @media print {
   .grid tbody tr:hover, .grid tbody tr:hover td { transform: none; box-shadow: none; background: none; }
 }
+
+/* ── เลือกฟอนต์ของระบบ (หน้าตั้งค่า) ── */
+.font-panel { grid-column: 1 / -1; }
+.font-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .6rem; }
+.font-opt { display: flex; align-items: flex-start; gap: .6rem; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); cursor: pointer; transition: border-color .15s, background .15s; }
+.font-opt:hover { border-color: var(--brand); background: #f1faf6; }
+.font-opt input { margin-top: .35rem; accent-color: var(--brand); flex: none; }
+.font-opt:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+.font-sample { display: grid; gap: .1rem; }
+.font-sample b { font-size: 1.05rem; }
+.font-sample span { color: var(--muted); font-size: .95rem; }
