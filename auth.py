@@ -120,6 +120,11 @@ def _is_htmx():
     return request.headers.get('HX-Request') == 'true'
 
 
+def is_background_poll():
+    """คำขอนี้มาจากการรีเฟรชอัตโนมัติทุก 5 นาที (?bg=1) ไม่ใช่คนกด"""
+    return request.args.get('bg') == '1'
+
+
 def _wants_json():
     return request.method != 'GET' or request.is_json or request.path.startswith('/api/')
 
@@ -181,7 +186,7 @@ def install(app, auth):
             session.clear()
             return _login_required_response()
         session['name'] = name
-        if request.args.get('bg') != '1':       # polling เบื้องหลังไม่นับเป็นการใช้งาน (ไม่งั้น session ไม่มีวันหมดอายุ)
+        if not is_background_poll():             # polling เบื้องหลังไม่นับเป็นการใช้งาน (ไม่งั้น session ไม่มีวันหมดอายุ)
             session['last_active'] = now
         return None
 

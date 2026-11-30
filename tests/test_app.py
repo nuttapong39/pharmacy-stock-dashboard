@@ -655,3 +655,5 @@ def test_charts_animate_on_open_but_not_on_the_5_minute_auto_refresh(logged, fak
     fake.fact_rows = status_facts()
     assert 'chart-anim' in logged.get('/partials/overview').get_data(as_text=True)          # กดรีเฟรชเอง
     assert 'chart-anim' not in logged.get('/partials/overview?bg=1').get_data(as_text=True)  # รีเฟรชอัตโนมัติ: กราฟไม่ขยับเอง
+    assert 'class="vbars chart-anim"' in logged.get('/partials/expiry').get_data(as_text=True)
+    assert 'class="vbars"' in logged.get('/partials/expiry?bg=1').get_data(as_text=True)

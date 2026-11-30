@@ -90,7 +90,9 @@ def create_app(settings=None, hosxp=None, queries=None):
         ui_font = plan_settings.ui_font()                 # ฟอนต์ของระบบ (หน้าตั้งค่า) — มีผลกับทุกคน
         return {'can_edit_settings': perms.can_edit_settings(login), 'is_admin': perms.is_admin(login),
                 'hospital_name': settings.hospital_name, 'ui_font': ui_font, 'ui_font_css': fonts.css_file(ui_font),
-                'compare_on': bool(login) and plan_settings.tools()['compare_page']}
+                'compare_on': bool(login) and plan_settings.tools()['compare_page'],
+                # กราฟเคลื่อนไหวตอนเปิดหน้า/กดรีเฟรช — ไม่เล่นตอนรีเฟรชอัตโนมัติ (จอที่เปิดค้างไว้จะขยับเองทุก 5 นาที)
+                'chart_anim': '' if auth_mod.is_background_poll() else ' chart-anim'}
 
     def optional(loader):
         """ข้อมูลเสริม (คลังหลัก/ใกล้หมดอายุ) — ถาม HOSxP ไม่ได้ก็แสดงหน้าหลักต่อ ไม่ให้ทั้งหน้าพัง"""

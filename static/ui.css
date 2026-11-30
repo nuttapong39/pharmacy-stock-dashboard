@@ -224,8 +224,8 @@ a { color: var(--brand); }
 @keyframes chart-fade { from { opacity: 0; transform: translateY(4px); } }
 @keyframes grow-x { from { transform: scaleX(0); } }
 @keyframes grow-y { from { transform: scaleY(0); } }
-.donut.chart-anim { animation: donut-spin .9s cubic-bezier(.2, .8, .2, 1) both; }
 @keyframes donut-spin { from { transform: rotate(-90deg); opacity: .3; } }
+.donut.chart-anim { animation: donut-spin .9s cubic-bezier(.2, .8, .2, 1) both; }
 .donut.chart-anim .donut-seg { animation: donut-in .7s cubic-bezier(.3, .7, .2, 1) both; }
 .donut.chart-anim .donut-seg:nth-of-type(3) { animation-delay: .12s; }
 .donut.chart-anim .donut-seg:nth-of-type(4) { animation-delay: .24s; }
@@ -237,24 +237,52 @@ a { color: var(--brand); }
 .hbars.chart-anim .hbar-val { animation: chart-fade .4s ease-out both; }
 .vbars.chart-anim .vbar-fill { transform-box: fill-box; transform-origin: 50% 100%; animation: grow-y .7s cubic-bezier(.2, .8, .2, 1) both; }
 .vbars.chart-anim .vbar-val { animation: chart-fade .4s ease-out both; }
-.hbars.chart-anim li:nth-child(2) .hbar-fill { animation-delay: 60ms; } .hbars.chart-anim li:nth-child(2) .hbar-val { animation-delay: 360ms; }
-.hbars.chart-anim li:nth-child(3) .hbar-fill { animation-delay: 120ms; } .hbars.chart-anim li:nth-child(3) .hbar-val { animation-delay: 420ms; }
-.hbars.chart-anim li:nth-child(4) .hbar-fill { animation-delay: 180ms; } .hbars.chart-anim li:nth-child(4) .hbar-val { animation-delay: 480ms; }
-.hbars.chart-anim li:nth-child(5) .hbar-fill { animation-delay: 240ms; } .hbars.chart-anim li:nth-child(5) .hbar-val { animation-delay: 540ms; }
-.hbars.chart-anim li:nth-child(6) .hbar-fill { animation-delay: 300ms; } .hbars.chart-anim li:nth-child(6) .hbar-val { animation-delay: 600ms; }
-.hbars.chart-anim li:nth-child(7) .hbar-fill { animation-delay: 360ms; } .hbars.chart-anim li:nth-child(7) .hbar-val { animation-delay: 660ms; }
-.hbars.chart-anim li:nth-child(8) .hbar-fill { animation-delay: 420ms; } .hbars.chart-anim li:nth-child(8) .hbar-val { animation-delay: 720ms; }
-.hbars.chart-anim li:nth-child(9) .hbar-fill { animation-delay: 480ms; } .hbars.chart-anim li:nth-child(9) .hbar-val { animation-delay: 780ms; }
-.hbars.chart-anim li:nth-child(10) .hbar-fill { animation-delay: 540ms; } .hbars.chart-anim li:nth-child(10) .hbar-val { animation-delay: 840ms; }
+/* ไล่ทีละแท่ง: เขียน delay ต่อแถวไว้ตรง ๆ (CSP ห้าม style="--i:n" ใน HTML) · แท่งรายเดือนเผื่อถึง 13 แท่ง (หมดแล้ว + 12 เดือน) */
+.hbars.chart-anim li:nth-child(2) .hbar-fill { animation-delay: 60ms; }
+.hbars.chart-anim li:nth-child(2) .hbar-val { animation-delay: 360ms; }
+.hbars.chart-anim li:nth-child(3) .hbar-fill { animation-delay: 120ms; }
+.hbars.chart-anim li:nth-child(3) .hbar-val { animation-delay: 420ms; }
+.hbars.chart-anim li:nth-child(4) .hbar-fill { animation-delay: 180ms; }
+.hbars.chart-anim li:nth-child(4) .hbar-val { animation-delay: 480ms; }
+.hbars.chart-anim li:nth-child(5) .hbar-fill { animation-delay: 240ms; }
+.hbars.chart-anim li:nth-child(5) .hbar-val { animation-delay: 540ms; }
+.hbars.chart-anim li:nth-child(6) .hbar-fill { animation-delay: 300ms; }
+.hbars.chart-anim li:nth-child(6) .hbar-val { animation-delay: 600ms; }
+.hbars.chart-anim li:nth-child(7) .hbar-fill { animation-delay: 360ms; }
+.hbars.chart-anim li:nth-child(7) .hbar-val { animation-delay: 660ms; }
+.hbars.chart-anim li:nth-child(8) .hbar-fill { animation-delay: 420ms; }
+.hbars.chart-anim li:nth-child(8) .hbar-val { animation-delay: 720ms; }
+.hbars.chart-anim li:nth-child(9) .hbar-fill { animation-delay: 480ms; }
+.hbars.chart-anim li:nth-child(9) .hbar-val { animation-delay: 780ms; }
+.hbars.chart-anim li:nth-child(10) .hbar-fill { animation-delay: 540ms; }
+.hbars.chart-anim li:nth-child(10) .hbar-val { animation-delay: 840ms; }
 .hbars.chart-anim li:nth-child(1) .hbar-val { animation-delay: 300ms; }
-.vbars.chart-anim .vbar:nth-child(2) .vbar-fill { animation-delay: 80ms; } .vbars.chart-anim .vbar:nth-child(2) .vbar-val { animation-delay: 430ms; }
-.vbars.chart-anim .vbar:nth-child(3) .vbar-fill { animation-delay: 160ms; } .vbars.chart-anim .vbar:nth-child(3) .vbar-val { animation-delay: 510ms; }
-.vbars.chart-anim .vbar:nth-child(4) .vbar-fill { animation-delay: 240ms; } .vbars.chart-anim .vbar:nth-child(4) .vbar-val { animation-delay: 590ms; }
-.vbars.chart-anim .vbar:nth-child(5) .vbar-fill { animation-delay: 320ms; } .vbars.chart-anim .vbar:nth-child(5) .vbar-val { animation-delay: 670ms; }
-.vbars.chart-anim .vbar:nth-child(6) .vbar-fill { animation-delay: 400ms; } .vbars.chart-anim .vbar:nth-child(6) .vbar-val { animation-delay: 750ms; }
-.vbars.chart-anim .vbar:nth-child(7) .vbar-fill { animation-delay: 480ms; } .vbars.chart-anim .vbar:nth-child(7) .vbar-val { animation-delay: 830ms; }
-.vbars.chart-anim .vbar:nth-child(8) .vbar-fill { animation-delay: 560ms; } .vbars.chart-anim .vbar:nth-child(8) .vbar-val { animation-delay: 910ms; }
 .vbars.chart-anim .vbar:nth-child(1) .vbar-val { animation-delay: 350ms; }
+.vbars.chart-anim .vbar:nth-child(2) .vbar-fill { animation-delay: 80ms; }
+.vbars.chart-anim .vbar:nth-child(2) .vbar-val { animation-delay: 430ms; }
+.vbars.chart-anim .vbar:nth-child(3) .vbar-fill { animation-delay: 160ms; }
+.vbars.chart-anim .vbar:nth-child(3) .vbar-val { animation-delay: 510ms; }
+.vbars.chart-anim .vbar:nth-child(4) .vbar-fill { animation-delay: 240ms; }
+.vbars.chart-anim .vbar:nth-child(4) .vbar-val { animation-delay: 590ms; }
+.vbars.chart-anim .vbar:nth-child(5) .vbar-fill { animation-delay: 320ms; }
+.vbars.chart-anim .vbar:nth-child(5) .vbar-val { animation-delay: 670ms; }
+.vbars.chart-anim .vbar:nth-child(6) .vbar-fill { animation-delay: 400ms; }
+.vbars.chart-anim .vbar:nth-child(6) .vbar-val { animation-delay: 750ms; }
+.vbars.chart-anim .vbar:nth-child(7) .vbar-fill { animation-delay: 480ms; }
+.vbars.chart-anim .vbar:nth-child(7) .vbar-val { animation-delay: 830ms; }
+.vbars.chart-anim .vbar:nth-child(8) .vbar-fill { animation-delay: 560ms; }
+.vbars.chart-anim .vbar:nth-child(8) .vbar-val { animation-delay: 910ms; }
+.vbars.chart-anim .vbar:nth-child(9) .vbar-fill { animation-delay: 640ms; }
+.vbars.chart-anim .vbar:nth-child(9) .vbar-val { animation-delay: 990ms; }
+.vbars.chart-anim .vbar:nth-child(10) .vbar-fill { animation-delay: 720ms; }
+.vbars.chart-anim .vbar:nth-child(10) .vbar-val { animation-delay: 1070ms; }
+.vbars.chart-anim .vbar:nth-child(11) .vbar-fill { animation-delay: 800ms; }
+.vbars.chart-anim .vbar:nth-child(11) .vbar-val { animation-delay: 1150ms; }
+.vbars.chart-anim .vbar:nth-child(12) .vbar-fill { animation-delay: 880ms; }
+.vbars.chart-anim .vbar:nth-child(12) .vbar-val { animation-delay: 1230ms; }
+.vbars.chart-anim .vbar:nth-child(13) .vbar-fill { animation-delay: 960ms; }
+.vbars.chart-anim .vbar:nth-child(13) .vbar-val { animation-delay: 1310ms; }
+/* ลดการเคลื่อนไหว: ใช้ !important เพราะกฎ animation-delay/ไล่แท่งข้างบนเจาะจงกว่า */
 @media (prefers-reduced-motion: reduce) { .chart-anim, .chart-anim * { animation: none !important; } }
 
 /* รายการต้องทำ */
