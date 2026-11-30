@@ -99,7 +99,7 @@ def test_department_column_appears_when_rows_span_several_departments(logged, fa
 @pytest.mark.parametrize('name', ['overview', 'need', 'items', 'expiry'])
 def test_page_partials_return_a_fragment_that_refreshes_every_five_minutes(logged, name):
     html = page(logged, f'/partials/{name}?bg=1')
-    assert '<html' not in html and 'class="side"' not in html
+    assert '<html' not in html and 'class="topbar"' not in html
     full = page(logged, '/' if name == 'overview' else f'/{name}')
     assert f'/partials/{name}?bg=1' in full and 'hx-trigger="every 300s"' in full
 
@@ -108,16 +108,16 @@ def test_menu_marks_the_current_page_and_shows_counts(logged, fake):
     fake.fact_rows = status_facts()
     fake.expiry_rows = [expiry_row('เซรุ่มงูเห่า', -14)]
     for url, label in (('/', 'ภาพรวม'), ('/need', 'ต้องเบิก'), ('/items', 'รายการทั้งหมด'), ('/expiry', 'ใกล้หมดอายุ')):
-        side = page(logged, url).split('class="side-nav"')[1].split('</nav>')[0]
+        side = page(logged, url).split('class="topnav"')[1].split('</nav>')[0]
         current = side.split('aria-current="page"')[1].split('</a>')[0]
         assert f'<span>{label}</span>' in current, url
-    side = page(logged, '/need').split('class="side-nav"')[1].split('</nav>')[0]
-    assert '<b class="side-count">3</b>' in side and '<b class="side-count is-bad">1</b>' in side
+    side = page(logged, '/need').split('class="topnav"')[1].split('</nav>')[0]
+    assert '<b class="nav-count">3</b>' in side and '<b class="nav-count is-bad">1</b>' in side
 
 
 def test_menu_hides_settings_tools_for_people_without_rights(logged, client):
     html = page(logged, '/')
-    assert 'สิทธิ์ผู้ใช้' not in html.split('class="side-nav"')[1].split('</nav>')[0]
+    assert 'สิทธิ์ผู้ใช้' not in html.split('class="topnav"')[1].split('</nav>')[0]
     assert 'เทียบยอด HOSxP' not in html                              # ปิดอยู่เป็นค่าเริ่มต้น
 
 
@@ -541,10 +541,11 @@ def test_detail_passes_trial_values_on_to_the_history_request(logged, fake):
 
 
 # ── branding + modal header ──────────────────────────────────────
-def test_side_menu_has_the_logo_hospital_name_user_and_logout(logged, fake):
+def test_top_navbar_has_the_logo_app_name_menu_user_and_logout(logged, fake):
     html = page(logged, '/need')
-    side = html.split('<aside class="side"')[1].split('</aside>')[0]
-    assert 'img/logo-64.png' in side and 'class="side-brand"' in side and 'ออกจากระบบ' in side and 'class="side-user"' in side
+    top = html.split('<header class="topbar">')[1].split('</header>')[0]
+    assert 'img/logo-64.png' in top and '<strong>Dashboard คลังยา</strong>' in top and 'class="topnav"' in top
+    assert 'class="topbar-user"' in top and 'ออกจากระบบ' in top and 'class="side' not in html
     assert 'img/favicon-32.png' in html and 'href="data:,"' not in html
     assert '<nav class="bottom-nav"' in html                                   # มือถือ: เมนูด้านล่าง
 
@@ -590,7 +591,7 @@ def expiry_row(name, days_left, qty=10, value='100.00', item=None):
 def test_expiry_page_splits_expired_and_soon_with_a_count_on_the_menu(logged, fake):
     fake.expiry_rows = [expiry_row('เซรุ่มงูเห่า', -14, 6, '6757.92'), expiry_row('Nortriptyline 25mg', 13, 507, '481.65')]
     html = page(logged, '/expiry')
-    assert '<b class="side-count is-bad">1</b>' in html                       # จำนวน lot ที่หมดอายุแล้ว
+    assert '<b class="nav-count is-bad">1</b>' in html                       # จำนวน lot ที่หมดอายุแล้ว
     expired = html.split('id="expired"')[1].split('id="soon"')[0]
     soon = html.split('id="soon"')[1]
     assert 'เซรุ่มงูเห่า' in expired and 'หมดแล้ว 14 วัน' in expired and '6,757.92' in expired

@@ -1,5 +1,5 @@
 <!doctype html>
-{# โครงหน้าใหม่ (UI redesign): เมนูด้านซ้าย (มือถือ = แถบบน + เมนูล่าง) · ไม่มี inline style/script (CSP) #}
+{# โครงหน้า: แถบเมนูด้านบน (มือถือ = แถบบนแบบย่อ + เมนูล่าง) · ไม่มี inline style/script (CSP) #}
 {% from '_icons.html' import icon %}
 {% set nav = [
   ('overview', 'ภาพรวม', 'overview', url_for('dashboard'), True),
@@ -21,25 +21,27 @@
 </head>
 <body class="app">
 {% include '_sprite.html' %}
-<aside class="side" aria-label="เมนูหลัก">
-  <a class="side-brand" href="{{ url_for('dashboard') }}">
-    <img src="{{ url_for('static', filename='img/logo-64.png') }}" width="36" height="36" alt="">
-    <span><strong>คลังยา</strong><small>{{ hospital_name or 'Dashboard คลังยา' }}</small></span>
-  </a>
-  <nav class="side-nav">
-    {% for key, label, ic, href, show in nav if show %}
-    <a class="side-link{% if page == key %} is-active{% endif %}" href="{{ href }}"{% if page == key %} aria-current="page"{% endif %}>
-      {{ icon(ic) }}<span>{{ label }}</span>
-      {% if key == 'need' and nav_counts and nav_counts.need %}<b class="side-count">{{ nav_counts.need }}</b>{% endif %}
-      {% if key == 'expiry' and nav_counts and nav_counts.expired %}<b class="side-count is-bad">{{ nav_counts.expired }}</b>{% endif %}
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="{{ url_for('dashboard') }}">
+      <img src="{{ url_for('static', filename='img/logo-64.png') }}" width="38" height="38" alt="">
+      <span><strong>Dashboard คลังยา</strong><small>{{ hospital_name or 'ระบบติดตามสต็อกยา · HOSxP' }}</small></span>
     </a>
-    {% endfor %}
-  </nav>
-  <div class="side-user">
-    <span class="side-user-name">{{ icon('user') }}<span>{{ user_name }}</span></span>
-    <form method="post" action="{{ url_for('logout') }}"><button type="submit" class="btn btn-ghost btn-sm">{{ icon('logout') }}<span>ออกจากระบบ</span></button></form>
+    <nav class="topnav" aria-label="เมนูหลัก">
+      {% for key, label, ic, href, show in nav if show %}
+      <a class="nav-link{% if page == key %} is-active{% endif %}" href="{{ href }}"{% if page == key %} aria-current="page"{% endif %}>
+        {{ icon(ic) }}<span>{{ label }}</span>
+        {% if key == 'need' and nav_counts and nav_counts.need %}<b class="nav-count">{{ nav_counts.need }}</b>{% endif %}
+        {% if key == 'expiry' and nav_counts and nav_counts.expired %}<b class="nav-count is-bad">{{ nav_counts.expired }}</b>{% endif %}
+      </a>
+      {% endfor %}
+    </nav>
+    <div class="topbar-user">
+      <span class="user-name" title="{{ user_name }}">{{ icon('user') }}<span>{{ user_name }}</span></span>
+      <form method="post" action="{{ url_for('logout') }}"><button type="submit" class="btn btn-ghost btn-sm" aria-label="ออกจากระบบ">{{ icon('logout') }}<span>ออกจากระบบ</span></button></form>
+    </div>
   </div>
-</aside>
+</header>
 
 <div class="main">
   <header class="page-head">
