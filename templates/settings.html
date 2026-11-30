@@ -67,7 +67,7 @@
 
     <fieldset class="panel font-panel" {% if not can_edit_settings %}disabled{% endif %}>
       <legend>ฟอนต์ของระบบ</legend>
-      <p class="help small">มีผลกับทุกคน · ฟอนต์จาก Google Fonts เก็บไว้ในระบบแล้ว ใช้ได้แม้ไม่มีอินเทอร์เน็ต · เลือกแล้วหน้านี้แสดงตัวอย่างทันที กด "บันทึก" เพื่อใช้จริง</p>
+      <p class="help small">มีผลกับทุกคน · ฟอนต์จาก Google Fonts เก็บไว้ในระบบแล้ว ใช้ได้แม้ไม่มีอินเทอร์เน็ต · เลือกแล้วหน้านี้แสดงตัวอย่างทันที — ต้องกดปุ่มบันทึกด้านล่างก่อน หน้าอื่นจึงจะเปลี่ยนตาม</p>
       <div class="font-list" role="radiogroup" aria-label="ฟอนต์ของระบบ">
         {% for slug, name in font_choices.items() %}
         <label class="font-opt{% if slug == ui_font %} is-current{% endif %}">
@@ -80,8 +80,11 @@
     </fieldset>
   </div>
   {% if can_edit_settings %}
-  <div class="form-actions"><button type="submit" class="btn btn-primary">บันทึกค่ามาตรฐาน</button>
-    {% if last_update %}<span class="muted">แก้ล่าสุดโดย <b>{{ last_update[0] }}</b> เมื่อ {{ last_update[1]|thdatetime }}</span>{% endif %}</div>
+  {# แถบบันทึกติดด้านล่างจอ — แก้ค่าแล้วขึ้นเตือน "ยังไม่บันทึก" (ui.js) ค่าจึงจะมีผลกับทุกหน้า/ทุกคน #}
+  <div class="form-actions save-bar" id="save-bar">
+    <button type="submit" class="btn btn-primary">บันทึกค่ามาตรฐาน</button>
+    <span class="dirty-note" id="dirty-note" hidden>{{ icon('alert') }}มีการเปลี่ยนแปลงที่ยังไม่บันทึก — กด "บันทึกค่ามาตรฐาน" เพื่อใช้กับทุกหน้าและทุกคน</span>
+    {% if last_update %}<span class="muted last-update">แก้ล่าสุดโดย <b>{{ last_update[0] }}</b> เมื่อ {{ last_update[1]|thdatetime }}</span>{% endif %}</div>
   {% endif %}
 </form>
 

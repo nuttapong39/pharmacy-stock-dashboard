@@ -181,6 +181,18 @@
     set('need', fmt(Math.max(target - 80, 0))); set('over', fmt(100 * over)); set('overw', String(over));
   }
   if (settingsForm) settingsForm.addEventListener('input', updateExample);
+  // ค่าที่แก้แล้วยังไม่บันทึก → แถบบันทึกขึ้นเตือน (แก้กลับเป็นค่าเดิมก็หายเตือน)
+  if (settingsForm) {
+    var initial = new URLSearchParams(new FormData(settingsForm)).toString();
+    var markDirty = function () {
+      var dirty = new URLSearchParams(new FormData(settingsForm)).toString() !== initial;
+      var bar = document.getElementById('save-bar'), note = document.getElementById('dirty-note');
+      if (bar) bar.classList.toggle('is-dirty', dirty);
+      if (note) note.hidden = !dirty;
+    };
+    settingsForm.addEventListener('input', markDirty);
+    settingsForm.addEventListener('change', markDirty);
+  }
   // เลือกฟอนต์: แสดงตัวอย่างทั้งหน้าทันที (ยังไม่บันทึก) — ไฟล์ฟอนต์ทุกตัวโหลดไว้แล้วในหน้าตั้งค่า
   if (settingsForm) settingsForm.addEventListener('change', function (e) {
     if (e.target.name !== 'ui_font') return;

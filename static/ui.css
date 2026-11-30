@@ -592,3 +592,13 @@ body.plain { display: grid; place-items: center; min-height: 100vh; padding: 1re
 .font-sample { display: grid; gap: .1rem; }
 .font-sample b { font-size: 1.05rem; }
 .font-sample span { color: var(--muted); font-size: .95rem; }
+
+/* แถบบันทึกหน้าตั้งค่า: ติดด้านล่างจอเสมอ · มีค่าที่ยังไม่บันทึก = กรอบส้ม + ข้อความเตือน */
+.save-bar { position: sticky; bottom: 0; z-index: 15; margin: 1rem -1rem; padding: .8rem 1rem; border-radius: 12px 12px 0 0;
+  background: rgba(255, 255, 255, .96); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(15, 118, 110, .12); }
+.save-bar.is-dirty { border-top: 3px solid var(--low-fill); background: #fff8ef; }
+.save-bar.is-dirty .btn-primary { box-shadow: 0 0 0 4px rgba(240, 138, 60, .35); }
+.dirty-note { display: inline-flex; align-items: center; gap: .4rem; color: #9a3412; font-weight: 700; }
+.save-bar.is-dirty .last-update { display: none; }
+@media (max-width: 860px) { .save-bar { bottom: 62px; } }
+@media print { .save-bar { position: static; box-shadow: none; } }
