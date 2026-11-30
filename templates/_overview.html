@@ -10,31 +10,36 @@
 
   {# ── 1) การ์ดตัวเลข: กดแล้วไปหน้าที่เกี่ยวข้อง ── #}
   <section class="kpi-row" aria-label="ตัวเลขสำคัญ">
-    <a class="kpi kpi-main" href="{{ url_for('need_page') }}">
-      <span class="kpi-label">{{ icon('plan') }}ต้องเบิกรอบนี้</span>
+    <a class="kpi kpi-card kpi-main" href="{{ url_for('need_page') }}">
+      <span class="kpi-head"><span class="kpi-ic">{{ icon('plan') }}</span><span class="kpi-label">ต้องเบิกรอบนี้</span></span>
       <span class="kpi-value">{{ summary.need_items|num }}<small>รายการ</small></span>
       <span class="kpi-note">มูลค่าประมาณ <b>{{ summary.need_value|num }}</b> บาท{% if summary.unknown_price_need %} · ไม่ทราบราคา {{ summary.unknown_price_need|num }}{% endif %}</span>
+      <span class="kpi-go">ดูรายละเอียด{{ icon('arrow') }}</span>
     </a>
-    <a class="kpi{% if summary.critical_items %} kpi-bad{% endif %}" href="{{ url_for('need_page') }}#urgent">
-      <span class="kpi-label">{{ icon('alert') }}ต้องเบิกด่วน</span>
+    <a class="kpi kpi-card{% if summary.critical_items %} kpi-bad{% endif %}" href="{{ url_for('need_page') }}#urgent">
+      <span class="kpi-head"><span class="kpi-ic">{{ icon('alert') }}</span><span class="kpi-label">ต้องเบิกด่วน</span></span>
       <span class="kpi-value">{{ summary.critical_items|num }}<small>รายการ</small></span>
       <span class="kpi-note">หมด {{ summary.counts['หมด']|num }} · วิกฤต (พอใช้ไม่ถึง 1 สัปดาห์) {{ summary.counts['วิกฤต']|num }}</span>
+      <span class="kpi-go">ดูรายละเอียด{{ icon('arrow') }}</span>
     </a>
-    <a class="kpi{% if summary.main_short_rows %} kpi-warn{% endif %}" href="{{ url_for('need_page') }}#main-short">
-      <span class="kpi-label">{{ icon('stock') }}คลังหลักมีไม่พอ</span>
+    <a class="kpi kpi-card{% if summary.main_short_rows %} kpi-warn{% endif %}" href="{{ url_for('need_page') }}#main-short">
+      <span class="kpi-head"><span class="kpi-ic">{{ icon('stock') }}</span><span class="kpi-label">คลังหลักมีไม่พอ</span></span>
       <span class="kpi-value">{{ summary.main_short_rows|length|num }}<small>รายการ</small></span>
       <span class="kpi-note">เบิกไปจะได้ไม่ครบ — แจ้งคลังหลัก</span>
+      <span class="kpi-go">ดูรายละเอียด{{ icon('arrow') }}</span>
     </a>
-    <a class="kpi{% if expiry and expiry.expired %} kpi-bad{% elif expiry and expiry.soon %} kpi-warn{% endif %}" href="{{ url_for('expiry_page') }}">
-      <span class="kpi-label">{{ icon('calendar') }}หมดอายุ / ใกล้หมดอายุ</span>
+    <a class="kpi kpi-card{% if expiry and expiry.expired %} kpi-bad{% elif expiry and expiry.soon %} kpi-warn{% endif %}" href="{{ url_for('expiry_page') }}">
+      <span class="kpi-head"><span class="kpi-ic">{{ icon('calendar') }}</span><span class="kpi-label">หมดอายุ / ใกล้หมดอายุ</span></span>
       {% if expiry is none %}<span class="kpi-value kpi-na">–</span><span class="kpi-note">ดึงข้อมูลวันหมดอายุไม่ได้</span>
       {% else %}<span class="kpi-value">{{ expiry.expired|length|num }}<small>/ {{ expiry.soon|length|num }} lot</small></span>
       <span class="kpi-note">หมดแล้ว {{ expiry.expired_value|num }} บาท · ภายใน {{ expiry.months }} เดือน {{ expiry.soon_value|num }} บาท</span>{% endif %}
+      <span class="kpi-go">ดูรายละเอียด{{ icon('arrow') }}</span>
     </a>
-    <a class="kpi" href="{{ url_for('items_page') }}">
-      <span class="kpi-label">{{ icon('wallet') }}มูลค่าคงคลัง</span>
+    <a class="kpi kpi-card" href="{{ url_for('items_page') }}">
+      <span class="kpi-head"><span class="kpi-ic">{{ icon('wallet') }}</span><span class="kpi-label">มูลค่าคงคลัง</span></span>
       <span class="kpi-value">{{ summary.stock_value|num }}<small>บาท</small></span>
       <span class="kpi-note">เกินคลัง {{ summary.overstock_items|num }} รายการ · ส่วนเกิน {{ summary.excess_value|num }} บาท</span>
+      <span class="kpi-go">ดูรายละเอียด{{ icon('arrow') }}</span>
     </a>
   </section>
 
