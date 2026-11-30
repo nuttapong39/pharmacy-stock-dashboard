@@ -18,11 +18,13 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
-/* พื้นหลัง: ขาวไล่ลงเป็นเขียวอ่อนจาง ๆ (คงที่ตอนเลื่อน) — การ์ดขาวยังเด่นด้วยขอบ/เงา */
-/* พื้นหลัง: เขียวอ่อนที่มุมซ้ายบน ไล่จางเป็นขาวทแยง 45° ไปทางขวาล่าง (คงที่ตอนเลื่อน) — การ์ดขาวเด่นด้วยขอบ/เงา */
-body { margin: 0; color: var(--text); background-color: #ffffff;
-  background-image: radial-gradient(900px 600px at 0% 0%, rgba(15, 118, 110, .19), transparent 70%),
-                    linear-gradient(135deg, #b8e2d2 0%, #cdebdf 22%, #e6f5ee 48%, #f6fbf9 72%, #ffffff 100%);
+/* พื้นหลัง (minimal): ขาวอมเขียว + ก้อนสีเบลอ 4 ก้อนตามมุมจอ — เขียว (ซ้ายบน) ฟ้าอมเขียว (ขวาบน) เขียวน้ำทะเล (ขวาล่าง) เขียวอ่อน (ซ้ายล่าง)
+   ไม่มีลวดลาย ไม่แย่งสายตาจากตัวเลข · คงที่ตอนเลื่อน · การ์ดขาวเด่นด้วยขอบ/เงา */
+body { margin: 0; color: var(--text); background-color: #f7fbfa;
+  background-image: radial-gradient(520px 420px at 8% 6%, rgba(16, 185, 129, .30), transparent 70%),
+                    radial-gradient(600px 480px at 92% 18%, rgba(56, 189, 248, .20), transparent 70%),
+                    radial-gradient(640px 520px at 70% 95%, rgba(20, 184, 166, .18), transparent 70%),
+                    radial-gradient(480px 400px at 15% 85%, rgba(132, 204, 22, .12), transparent 70%);
   background-attachment: fixed;
   font: 15px/1.55 "Sarabun", "Noto Sans Thai", "Leelawadee UI", "Tahoma", system-ui, sans-serif; }
 [hidden] { display: none !important; }
@@ -215,6 +217,45 @@ a { color: var(--brand); }
 .vbar-val { font-size: .72rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .vbar-label { font-size: .7rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: clip; }
 .vbar.is-expired .vbar-label { color: var(--out); font-weight: 700; }
+
+/* ── กราฟหน้าภาพรวม/ใกล้หมดอายุ: เคลื่อนไหวตอนเปิดหน้า/กดรีเฟรช (ไม่เล่นตอนรีเฟรชอัตโนมัติทุก 5 นาที — ไม่มีคลาส chart-anim) ── */
+@keyframes donut-in { from { stroke-dasharray: 0 100; } }
+@keyframes chart-pop { from { opacity: 0; transform: scale(.6); } }
+@keyframes chart-fade { from { opacity: 0; transform: translateY(4px); } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes grow-y { from { transform: scaleY(0); } }
+.donut.chart-anim { animation: donut-spin .9s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes donut-spin { from { transform: rotate(-90deg); opacity: .3; } }
+.donut.chart-anim .donut-seg { animation: donut-in .7s cubic-bezier(.3, .7, .2, 1) both; }
+.donut.chart-anim .donut-seg:nth-of-type(3) { animation-delay: .12s; }
+.donut.chart-anim .donut-seg:nth-of-type(4) { animation-delay: .24s; }
+.donut.chart-anim .donut-seg:nth-of-type(5) { animation-delay: .36s; }
+.donut.chart-anim .donut-seg:nth-of-type(6) { animation-delay: .48s; }
+.donut.chart-anim .donut-seg:nth-of-type(7) { animation-delay: .6s; }
+.donut.chart-anim text { transform-box: fill-box; transform-origin: center; animation: chart-pop .5s cubic-bezier(.2, .8, .3, 1.4) .45s both; }
+.hbars.chart-anim .hbar-fill { transform-box: fill-box; transform-origin: 0 50%; animation: grow-x .7s cubic-bezier(.2, .8, .2, 1) both; }
+.hbars.chart-anim .hbar-val { animation: chart-fade .4s ease-out both; }
+.vbars.chart-anim .vbar-fill { transform-box: fill-box; transform-origin: 50% 100%; animation: grow-y .7s cubic-bezier(.2, .8, .2, 1) both; }
+.vbars.chart-anim .vbar-val { animation: chart-fade .4s ease-out both; }
+.hbars.chart-anim li:nth-child(2) .hbar-fill { animation-delay: 60ms; } .hbars.chart-anim li:nth-child(2) .hbar-val { animation-delay: 360ms; }
+.hbars.chart-anim li:nth-child(3) .hbar-fill { animation-delay: 120ms; } .hbars.chart-anim li:nth-child(3) .hbar-val { animation-delay: 420ms; }
+.hbars.chart-anim li:nth-child(4) .hbar-fill { animation-delay: 180ms; } .hbars.chart-anim li:nth-child(4) .hbar-val { animation-delay: 480ms; }
+.hbars.chart-anim li:nth-child(5) .hbar-fill { animation-delay: 240ms; } .hbars.chart-anim li:nth-child(5) .hbar-val { animation-delay: 540ms; }
+.hbars.chart-anim li:nth-child(6) .hbar-fill { animation-delay: 300ms; } .hbars.chart-anim li:nth-child(6) .hbar-val { animation-delay: 600ms; }
+.hbars.chart-anim li:nth-child(7) .hbar-fill { animation-delay: 360ms; } .hbars.chart-anim li:nth-child(7) .hbar-val { animation-delay: 660ms; }
+.hbars.chart-anim li:nth-child(8) .hbar-fill { animation-delay: 420ms; } .hbars.chart-anim li:nth-child(8) .hbar-val { animation-delay: 720ms; }
+.hbars.chart-anim li:nth-child(9) .hbar-fill { animation-delay: 480ms; } .hbars.chart-anim li:nth-child(9) .hbar-val { animation-delay: 780ms; }
+.hbars.chart-anim li:nth-child(10) .hbar-fill { animation-delay: 540ms; } .hbars.chart-anim li:nth-child(10) .hbar-val { animation-delay: 840ms; }
+.hbars.chart-anim li:nth-child(1) .hbar-val { animation-delay: 300ms; }
+.vbars.chart-anim .vbar:nth-child(2) .vbar-fill { animation-delay: 80ms; } .vbars.chart-anim .vbar:nth-child(2) .vbar-val { animation-delay: 430ms; }
+.vbars.chart-anim .vbar:nth-child(3) .vbar-fill { animation-delay: 160ms; } .vbars.chart-anim .vbar:nth-child(3) .vbar-val { animation-delay: 510ms; }
+.vbars.chart-anim .vbar:nth-child(4) .vbar-fill { animation-delay: 240ms; } .vbars.chart-anim .vbar:nth-child(4) .vbar-val { animation-delay: 590ms; }
+.vbars.chart-anim .vbar:nth-child(5) .vbar-fill { animation-delay: 320ms; } .vbars.chart-anim .vbar:nth-child(5) .vbar-val { animation-delay: 670ms; }
+.vbars.chart-anim .vbar:nth-child(6) .vbar-fill { animation-delay: 400ms; } .vbars.chart-anim .vbar:nth-child(6) .vbar-val { animation-delay: 750ms; }
+.vbars.chart-anim .vbar:nth-child(7) .vbar-fill { animation-delay: 480ms; } .vbars.chart-anim .vbar:nth-child(7) .vbar-val { animation-delay: 830ms; }
+.vbars.chart-anim .vbar:nth-child(8) .vbar-fill { animation-delay: 560ms; } .vbars.chart-anim .vbar:nth-child(8) .vbar-val { animation-delay: 910ms; }
+.vbars.chart-anim .vbar:nth-child(1) .vbar-val { animation-delay: 350ms; }
+@media (prefers-reduced-motion: reduce) { .chart-anim, .chart-anim * { animation: none !important; } }
 
 /* รายการต้องทำ */
 .todo { list-style: none; margin: 0; padding: 0; }

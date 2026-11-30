@@ -1,7 +1,7 @@
 {# แท่งมูลค่าที่จะหมดอายุรายเดือน (charts.expiry_months จาก overview.expiry_by_month) — ภาพรวม + หน้าใกล้หมดอายุ #}
 {% if charts.expiry_months is none %}<p class="empty-line">ดึงข้อมูลวันหมดอายุไม่ได้</p>
 {% else %}
-<div class="vbars" role="img" aria-label="มูลค่าที่จะหมดอายุรายเดือน">
+<div class="vbars{% if not request.args.get('bg') %} chart-anim{% endif %}" role="img" aria-label="มูลค่าที่จะหมดอายุรายเดือน">
   {% for b in charts.expiry_months %}
   <div class="vbar{% if b.expired %} is-expired{% endif %}">
     <span class="vbar-val">{{ b.value|num if b.value else '–' }}</span>

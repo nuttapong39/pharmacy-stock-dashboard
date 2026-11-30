@@ -596,7 +596,7 @@ def test_expiry_page_splits_expired_and_soon_with_a_count_on_the_menu(logged, fa
     soon = html.split('id="soon"')[1]
     assert 'เซรุ่มงูเห่า' in expired and 'หมดแล้ว 14 วัน' in expired and '6,757.92' in expired
     assert 'Nortriptyline 25mg' in soon and 'Nortriptyline 25mg' not in expired and 'หมดอายุภายใน 3 เดือน' in soon
-    assert 'class="vbars"' in html                                              # แท่งมูลค่ารายเดือน
+    assert 'class="vbars chart-anim"' in html                                   # แท่งมูลค่ารายเดือน (เคลื่อนไหวตอนเปิดหน้า)
 
 def test_expiry_page_uses_the_saved_number_of_months(app, logged, fake):
     app.extensions['pharmacy']['plan_settings'].save(planning_params(expire_months=5), 'admin1')
@@ -641,7 +641,7 @@ def test_overview_is_the_home_page_with_kpis_charts_and_todo_boxes(logged, fake)
     for text in ('ต้องเบิกรอบนี้', 'ต้องเบิกด่วน', 'คลังหลักมีไม่พอ', 'มูลค่าคงคลัง', 'สถานะรายการ',
                  'มูลค่าเบิกสูงสุด', 'มูลค่าที่จะหมดอายุ', 'ต้องทำก่อน'):
         assert text in html
-    assert 'class="donut"' in html and 'aria-current="page"' in html
+    assert 'class="donut chart-anim"' in html and 'class="hbars chart-anim"' in html and 'aria-current="page"' in html
     assert ' style=' not in html and '<script>' not in html          # CSP: ไม่มี inline style/script
 
 
@@ -649,3 +649,9 @@ def test_overview_partial_refreshes_itself(logged, fake):
     fake.fact_rows = status_facts()
     html = logged.get('/partials/overview').get_data(as_text=True)
     assert 'id="overview"' in html and 'hx-trigger="every 300s"' in html and '<html' not in html
+
+
+def test_charts_animate_on_open_but_not_on_the_5_minute_auto_refresh(logged, fake):
+    fake.fact_rows = status_facts()
+    assert 'chart-anim' in logged.get('/partials/overview').get_data(as_text=True)          # กดรีเฟรชเอง
+    assert 'chart-anim' not in logged.get('/partials/overview?bg=1').get_data(as_text=True)  # รีเฟรชอัตโนมัติ: กราฟไม่ขยับเอง
