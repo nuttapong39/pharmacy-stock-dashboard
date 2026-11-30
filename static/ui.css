@@ -175,7 +175,7 @@ a { color: var(--brand); }
 .todo li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .1rem .6rem; padding: .5rem .35rem;
   border-bottom: 1px solid var(--line-2); border-radius: 6px; cursor: pointer; }
 .todo li:last-child { border-bottom: 0; }
-.todo li:hover { background: var(--surface-2); }
+.todo li { transition: background .15s, box-shadow .15s, transform .15s; }
 .todo-name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; line-height: 1.35; }
 .todo-name .badge { margin-left: .35rem; vertical-align: 1px; }
 .todo-sub { grid-column: 1; color: var(--muted); font-size: .84rem; }
@@ -246,7 +246,6 @@ a { color: var(--brand); }
 /* ── หน้าต่างรายละเอียดรายการ (ยกมาจาก app.css เดิม) ── */
 [data-item] { cursor: pointer; }
 [data-item]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.grid tr[data-item]:hover td { background: var(--surface-2); }
 .modal { --st: var(--brand); --st-bg: var(--g-mist); width: min(760px, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); padding: 0;
   border: 0; border-radius: 18px; background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, .28); }
 .modal::backdrop { background: rgba(10, 40, 38, .45); }
@@ -446,7 +445,6 @@ a.stat:hover { border-color: var(--brand); }
 .grid th.r { text-align: right; }
 .grid td { padding: .55rem .7rem; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
 .grid tbody tr:last-child td { border-bottom: 0; }
-.grid tbody tr[data-item]:hover td { background: var(--surface-2); }
 .grid.compact td, .grid.compact th { padding: .4rem .6rem; }
 .grid th[data-sort] { cursor: pointer; user-select: none; }
 .grid th[data-sort]:hover { color: var(--brand); }
@@ -547,3 +545,29 @@ body.plain { display: grid; place-items: center; min-height: 100vh; padding: 1re
 .more-list { display: grid; gap: .15rem; padding: .5rem; }
 .more-list .nav-link { white-space: normal; padding: .7rem .8rem; }
 .more-user { display: grid; gap: .7rem; }
+
+/* ── ชี้แถว (hover) ในตารางทุกหน้า: พื้นเขียวอ่อน + แถบสีด้านซ้าย + นูนขึ้นเล็กน้อย · ใช้แบบเดียวกันตอนเลือกด้วยคีย์บอร์ด ── */
+.grid tbody tr, .mini-table tbody tr { transition: transform .15s ease, box-shadow .15s ease; }
+.grid tbody td, .mini-table tbody td { transition: background-color .15s ease; }
+.grid tbody tr:hover, .grid tbody tr:focus-visible, .mini-table tbody tr:hover {
+  position: relative; z-index: 2; transform: translateY(-2px); box-shadow: 0 6px 16px rgba(15, 118, 110, .2); outline: none; }
+.grid tbody tr:hover td, .grid tbody tr:focus-visible td, .mini-table tbody tr:hover td { background: #cdeee2; border-bottom-color: transparent; }
+.grid tbody tr:hover td:first-child, .grid tbody tr:focus-visible td:first-child, .mini-table tbody tr:hover td:first-child {
+  box-shadow: inset 5px 0 0 var(--brand); }
+.grid tbody tr:hover .nm, .grid tbody tr:focus-visible .nm { color: var(--g-deep); }
+.grid tbody tr:focus-visible td { outline: none; }
+.grid tbody tr:focus-visible { box-shadow: 0 0 0 3px var(--focus), 0 6px 16px rgba(15, 118, 110, .2); }
+/* รายการต้องทำ / แท่งมูลค่าเบิก (หน้าภาพรวม) */
+.todo li:hover, .todo li:focus-visible { background: #cdeee2; box-shadow: inset 4px 0 0 var(--brand), 0 4px 12px rgba(15, 118, 110, .16); transform: translateY(-1px); }
+.hbars li { padding: .1rem .3rem; transition: background .15s; }
+.hbars li:hover, .hbars li:focus-visible { background: #cdeee2; }
+@media (prefers-reduced-motion: reduce) {
+  .grid tbody tr:hover, .grid tbody tr:focus-visible, .mini-table tbody tr:hover, .todo li:hover { transform: none; }
+}
+@media (max-width: 860px) {   /* มือถือ (แถวเป็นการ์ด): ไม่ยกแถว ใช้แค่พื้นสี */
+  .grid:not(.compact) tbody tr:hover { transform: none; box-shadow: none; }
+  .grid:not(.compact) tbody tr:hover td:first-child { box-shadow: none; }
+}
+@media print {
+  .grid tbody tr:hover, .grid tbody tr:hover td { transform: none; box-shadow: none; background: none; }
+}
