@@ -1,0 +1,69 @@
+<!doctype html>
+{# โครงหน้าใหม่ (UI redesign): เมนูด้านซ้าย (มือถือ = แถบบน + เมนูล่าง) · ไม่มี inline style/script (CSP) #}
+{% from '_icons.html' import icon %}
+{% set nav = [
+  ('overview', 'ภาพรวม', 'overview', url_for('dashboard'), True),
+  ('need', 'ต้องเบิก', 'plan', url_for('need_page'), True),
+  ('items', 'รายการทั้งหมด', 'stock', url_for('items_page'), True),
+  ('expiry', 'ใกล้หมดอายุ', 'calendar', url_for('expiry_page'), True),
+  ('compare', 'เทียบยอด HOSxP', 'search', url_for('compare_page'), compare_on),
+  ('settings', 'ตั้งค่า', 'cog', url_for('settings_page'), can_edit_settings),
+  ('permissions', 'สิทธิ์ผู้ใช้', 'users', url_for('permissions_page'), is_admin),
+] %}
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"selfRequestsOnly":true}'>
+  <title>{% block title %}Dashboard คลังยา{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon-32.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
+</head>
+<body class="app">
+{% include '_sprite.html' %}
+<aside class="side" aria-label="เมนูหลัก">
+  <a class="side-brand" href="{{ url_for('dashboard') }}">
+    <img src="{{ url_for('static', filename='img/logo-64.png') }}" width="36" height="36" alt="">
+    <span><strong>คลังยา</strong><small>{{ hospital_name or 'Dashboard คลังยา' }}</small></span>
+  </a>
+  <nav class="side-nav">
+    {% for key, label, ic, href, show in nav if show %}
+    <a class="side-link{% if page == key %} is-active{% endif %}" href="{{ href }}"{% if page == key %} aria-current="page"{% endif %}>
+      {{ icon(ic) }}<span>{{ label }}</span>
+      {% if key == 'need' and nav_counts and nav_counts.need %}<b class="side-count">{{ nav_counts.need }}</b>{% endif %}
+      {% if key == 'expiry' and nav_counts and nav_counts.expired %}<b class="side-count is-bad">{{ nav_counts.expired }}</b>{% endif %}
+    </a>
+    {% endfor %}
+  </nav>
+  <div class="side-user">
+    <span class="side-user-name">{{ icon('user') }}<span>{{ user_name }}</span></span>
+    <form method="post" action="{{ url_for('logout') }}"><button type="submit" class="btn btn-ghost btn-sm">{{ icon('logout') }}<span>ออกจากระบบ</span></button></form>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="page-head">
+    <div>
+      <h1 class="page-h1">{% block heading %}{% endblock %}</h1>
+      <p class="page-sub">{% block subheading %}{% endblock %}</p>
+    </div>
+    <div class="page-actions">{% block actions %}{% endblock %}</div>
+  </header>
+  <main id="page" class="page">{% block content %}{% endblock %}</main>
+</div>
+
+<nav class="bottom-nav" aria-label="เมนูหลัก (มือถือ)">
+  {% for key, label, ic, href, show in nav[:4] %}
+  <a class="bottom-link{% if page == key %} is-active{% endif %}" href="{{ href }}"{% if page == key %} aria-current="page"{% endif %}>{{ icon(ic) }}<span>{{ label }}</span></a>
+  {% endfor %}
+  <a class="bottom-link{% if page in ('compare', 'settings', 'permissions') %} is-active{% endif %}" href="{{ url_for('settings_page') }}">{{ icon('cog') }}<span>อื่น ๆ</span></a>
+</nav>
+
+<dialog id="item-modal" class="modal" aria-label="รายละเอียดรายการ">
+  <div id="item-modal-body" class="modal-inner" aria-live="polite"></div>
+</dialog>
+<script src="{{ url_for('static', filename='vendor/htmx.min.js') }}"></script>
+<script src="{{ url_for('static', filename='ui.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

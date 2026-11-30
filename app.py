@@ -2,7 +2,7 @@
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from flask import Flask, Response, abort, redirect, render_template, request, session, url_for
+from flask import Flask, Response, abort, g, redirect, render_template, request, session, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import appdb
@@ -12,6 +12,7 @@ import compare_export
 import config
 import data as data_mod
 import export
+import overview
 import permissions as perm_mod
 import planning
 import sqlfiles
@@ -151,8 +152,53 @@ def create_app(settings=None, hosxp=None, queries=None):
             'multi_dept': len({r.get(planning.F_DEPT) for r in facts.rows}) > 1,
         }
 
+    def overview_context():
+        """หน้าภาพรวม = ข้อมูลเดียวกับหน้าต้องเบิก + กราฟ (วงสถานะ, มูลค่าเบิกสูงสุด, มูลค่าที่จะหมดอายุรายเดือน)"""
+        ctx = live_context()
+        if ctx.get('error'):
+            return {**ctx, 'page': 'overview'}
+        summary = ctx['summary']
+        six = optional(lambda: data.expiry(6))
+        top = summary['top_value'][:10]
+        ctx['charts'] = {
+            'donut': overview.donut([(b['status'], b['count'], b['cls']) for b in summary['by_status']]),
+            'top_need': [dict(b, row=r) for b, r in zip(
+                bar_rows([(r[planning.C_NAME], r[planning.C_NEED_VALUE], planning.STATUS_CLASS[r[planning.C_STATUS]],
+                           fmt_num(r[planning.C_NEED_VALUE])) for r in top]), top)],
+            'expiry_months': overview.expiry_by_month(six, date.today()),
+        }
+        return {**ctx, 'page': 'overview'}
+
+    @app.context_processor
+    def _nav_counts():
+        """ตัวเลขบนเมนู (ต้องเบิก / หมดอายุแล้ว) — จากแคชเท่านั้น ไม่ถาม HOSxP เพิ่มเพื่อวาดเมนู"""
+        return {'nav_counts': g.get('nav_counts')}
+
+    def remember_counts(ctx):
+        if not ctx.get('error'):
+            g.nav_counts = {'need': ctx['summary']['need_items'],
+                            'expired': len(ctx['expiry']['expired']) if ctx.get('expiry') else 0}
+        return ctx
+
     @app.get('/')
     def dashboard():
+        return render_template('overview.html', **remember_counts(overview_context()))
+
+    @app.get('/partials/overview')
+    def partial_overview():
+        return render_template('_overview.html', **overview_context())
+
+    # ── หน้าเดิม (แท็บ) — ใช้ชั่วคราวระหว่างย้ายไปหน้าใหม่ทีละหน้า ──
+    @app.get('/need')
+    def need_page():
+        return render_template('dashboard.html', **live_context())
+
+    @app.get('/items')
+    def items_page():
+        return render_template('dashboard.html', **live_context())
+
+    @app.get('/expiry')
+    def expiry_page():
         return render_template('dashboard.html', **live_context())
 
     @app.get('/partials/live')

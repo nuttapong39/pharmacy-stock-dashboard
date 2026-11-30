@@ -1,0 +1,9 @@
+{% extends 'layout.html' %}
+{% block title %}ภาพรวม · Dashboard คลังยา{% endblock %}
+{% block heading %}ภาพรวม{% endblock %}
+{% block subheading %}{{ department_label or 'ห้องจ่ายยา' }} · สรุปสิ่งที่ต้องทำและสถานะคลังตอนนี้{% endblock %}
+{% block actions %}
+  <a class="btn btn-ghost" href="{{ url_for('export_plan') }}">{{ icon('download') }}<span>ส่งออก Excel</span></a>
+  <button type="button" class="btn btn-ghost" hx-get="{{ url_for('partial_overview') }}" hx-target="#overview" hx-swap="outerHTML">{{ icon('refresh') }}<span>รีเฟรช</span></button>
+{% endblock %}
+{% block content %}{% include '_overview.html' %}{% endblock %}

@@ -1,0 +1,135 @@
+{# เนื้อหาหน้าภาพรวม — รีเฟรชตัวเองทุก 5 นาที (แทนที่ทั้งก้อน) #}
+{% from '_icons.html' import icon %}
+{% from '_ui.html' import open_item, money %}
+<div id="overview" hx-get="{{ url_for('partial_overview', bg=1) }}" hx-trigger="every 300s" hx-swap="outerHTML">
+{% if error %}
+  <div class="alert alert-bad" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
+{% else %}
+  {% if stale %}<div class="alert alert-warn" role="status">{{ icon('alert') }}<span>ติดต่อ HOSxP ไม่ได้ในขณะนี้ — กำลังแสดงข้อมูลล่าสุดที่มี (ณ {{ fetched_at|thdatetime }})</span></div>{% endif %}
+  <p class="data-time">{{ icon('clock') }}ข้อมูล ณ <b>{{ fetched_at|thdatetime }}</b> · รีเฟรชอัตโนมัติทุก 5 นาที</p>
+
+  {# ── 1) การ์ดตัวเลข: กดแล้วไปหน้าที่เกี่ยวข้อง ── #}
+  <section class="kpi-row" aria-label="ตัวเลขสำคัญ">
+    <a class="kpi kpi-main" href="{{ url_for('need_page') }}">
+      <span class="kpi-label">{{ icon('plan') }}ต้องเบิกรอบนี้</span>
+      <span class="kpi-value">{{ summary.need_items|num }}<small>รายการ</small></span>
+      <span class="kpi-note">มูลค่าประมาณ <b>{{ summary.need_value|num }}</b> บาท{% if summary.unknown_price_need %} · ไม่ทราบราคา {{ summary.unknown_price_need|num }}{% endif %}</span>
+    </a>
+    <a class="kpi{% if summary.critical_items %} kpi-bad{% endif %}" href="{{ url_for('need_page') }}#urgent">
+      <span class="kpi-label">{{ icon('alert') }}ต้องเบิกด่วน</span>
+      <span class="kpi-value">{{ summary.critical_items|num }}<small>รายการ</small></span>
+      <span class="kpi-note">หมด {{ summary.counts['หมด']|num }} · วิกฤต (พอใช้ไม่ถึง 1 สัปดาห์) {{ summary.counts['วิกฤต']|num }}</span>
+    </a>
+    <a class="kpi{% if summary.main_short_rows %} kpi-warn{% endif %}" href="{{ url_for('need_page') }}#main-short">
+      <span class="kpi-label">{{ icon('stock') }}คลังหลักมีไม่พอ</span>
+      <span class="kpi-value">{{ summary.main_short_rows|length|num }}<small>รายการ</small></span>
+      <span class="kpi-note">เบิกไปจะได้ไม่ครบ — แจ้งคลังหลัก</span>
+    </a>
+    <a class="kpi{% if expiry and expiry.expired %} kpi-bad{% elif expiry and expiry.soon %} kpi-warn{% endif %}" href="{{ url_for('expiry_page') }}">
+      <span class="kpi-label">{{ icon('calendar') }}หมดอายุ / ใกล้หมดอายุ</span>
+      {% if expiry is none %}<span class="kpi-value kpi-na">–</span><span class="kpi-note">ดึงข้อมูลวันหมดอายุไม่ได้</span>
+      {% else %}<span class="kpi-value">{{ expiry.expired|length|num }}<small>/ {{ expiry.soon|length|num }} lot</small></span>
+      <span class="kpi-note">หมดแล้ว {{ expiry.expired_value|num }} บาท · ภายใน {{ expiry.months }} เดือน {{ expiry.soon_value|num }} บาท</span>{% endif %}
+    </a>
+    <a class="kpi" href="{{ url_for('items_page') }}">
+      <span class="kpi-label">{{ icon('wallet') }}มูลค่าคงคลัง</span>
+      <span class="kpi-value">{{ summary.stock_value|num }}<small>บาท</small></span>
+      <span class="kpi-note">เกินคลัง {{ summary.overstock_items|num }} รายการ · ส่วนเกิน {{ summary.excess_value|num }} บาท</span>
+    </a>
+  </section>
+
+  {# ── 2) กราฟ ── #}
+  <section class="grid-3">
+    <article class="panel">
+      <header class="panel-head"><h2>สถานะรายการ</h2><span class="muted">{{ summary.total_items|num }} รายการ</span></header>
+      <div class="donut-wrap">
+        <svg class="donut" viewBox="0 0 42 42" role="img" aria-label="สัดส่วนรายการตามสถานะ">
+          <circle class="donut-track" cx="21" cy="21" r="15.915"/>
+          {% for s in charts.donut %}
+          <circle class="donut-seg st-{{ s.cls }}" cx="21" cy="21" r="15.915" stroke-dasharray="{{ s.pct }} {{ 100 - s.pct }}" stroke-dashoffset="{{ s.offset }}"><title>{{ s.label }} {{ s.count }}</title></circle>
+          {% endfor %}
+          <text class="donut-n" x="21" y="21.5">{{ summary.need_items|num }}</text>
+          <text class="donut-l" x="21" y="26.5">ต้องเบิก</text>
+        </svg>
+        <ul class="legend">
+          {% for b in summary.by_status %}
+          <li><i class="dot st-{{ b.cls }}"></i><span>{{ b.status }}</span><b>{{ b.count|num }}</b></li>
+          {% endfor %}
+        </ul>
+      </div>
+    </article>
+    <article class="panel">
+      <header class="panel-head"><h2>มูลค่าเบิกสูงสุด</h2><span class="muted">บาท · 10 อันดับ</span></header>
+      {% if charts.top_need %}
+      <ul class="hbars">
+        {% for b in charts.top_need %}
+        <li{{ open_item(b.row) }}><span class="hbar-label" title="{{ b.label }}">{{ b.label }}</span>
+          <svg class="hbar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="hbar-track" width="100" height="8" rx="2"/><rect class="hbar-fill st-{{ b.cls }}" width="{{ b.pct }}" height="8" rx="2"/></svg>
+          <span class="hbar-val">{{ b.text }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="empty-line">{{ icon('st-ok') }}ไม่มีรายการที่ต้องเบิก</p>{% endif %}
+    </article>
+    <article class="panel">
+      <header class="panel-head"><h2>มูลค่าที่จะหมดอายุ</h2><span class="muted">บาท · 6 เดือนข้างหน้า</span></header>
+      {% if charts.expiry_months is none %}<p class="empty-line">ดึงข้อมูลวันหมดอายุไม่ได้</p>
+      {% else %}
+      <div class="vbars" role="img" aria-label="มูลค่าที่จะหมดอายุรายเดือน">
+        {% for b in charts.expiry_months %}
+        <div class="vbar{% if b.expired %} is-expired{% endif %}">
+          <span class="vbar-val">{{ b.value|num if b.value else '–' }}</span>
+          <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><rect class="vbar-track" width="10" height="100" rx="1.5"/>{% if b.pct %}<rect class="vbar-fill" y="{{ 100 - b.pct }}" width="10" height="{{ b.pct }}" rx="1.5"/>{% endif %}</svg>
+          <span class="vbar-label">{{ b.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </article>
+  </section>
+
+  {# ── 3) ต้องทำก่อน ── #}
+  <h2 class="section-title">ต้องทำก่อน</h2>
+  <section class="grid-3">
+    <article class="panel">
+      <header class="panel-head"><h2>{{ icon('alert') }}ต้องเบิกด่วน</h2><b class="pill pill-bad">{{ summary.critical_items|num }}</b></header>
+      {% if summary.critical %}
+      <ul class="todo">
+        {% for r in summary.critical[:8] %}
+        <li{{ open_item(r) }}><span class="todo-name">{{ r['ชื่อรายการ'] }}<span class="badge st-{{ status_class[r['สถานะ']] }}">{{ r['สถานะ'] }}</span></span>
+          <span class="todo-sub">คงเหลือ {{ r['ยอดคงเหลือ']|num }} · ค้างเบิก {{ r['ยอดค้างเบิก']|num }}</span>
+          <span class="todo-val"><b>{{ r['ควรเบิกเพิ่ม']|num }}</b>{{ r['หน่วย'] }}</span></li>
+        {% endfor %}
+      </ul>
+      {% if summary.critical_items > 8 %}<a class="more-link" href="{{ url_for('need_page') }}#urgent">ดูทั้งหมด {{ summary.critical_items|num }} รายการ →</a>{% endif %}
+      {% else %}<p class="empty-line">{{ icon('st-ok') }}ไม่มีรายการด่วน</p>{% endif %}
+    </article>
+    <article class="panel">
+      <header class="panel-head"><h2>{{ icon('calendar') }}หมดอายุแล้ว</h2><b class="pill{% if expiry and expiry.expired %} pill-bad{% endif %}">{{ expiry.expired|length if expiry else '–' }}</b></header>
+      {% if expiry and expiry.expired %}
+      <ul class="todo">
+        {% for e in expiry.expired[:8] %}
+        <li{{ open_item(e) }}><span class="todo-name">{{ e['ชื่อรายการ'] }}</span>
+          <span class="todo-sub">lot {{ e['เลขที่ lot'] or '–' }} · หมดอายุ {{ e['วันหมดอายุ']|thdate }} · {{ e['มูลค่า']|num }} บาท</span>
+          <span class="todo-val"><b class="bad">{{ e['คงเหลือ']|num }}</b>{{ e['หน่วย'] }}</span></li>
+        {% endfor %}
+      </ul>
+      <a class="more-link" href="{{ url_for('expiry_page') }}">ดูใกล้หมดอายุทั้งหมด →</a>
+      {% elif expiry is none %}<p class="empty-line">ดึงข้อมูลวันหมดอายุไม่ได้</p>
+      {% else %}<p class="empty-line">{{ icon('st-ok') }}ไม่มียาหมดอายุค้างในคลัง</p>{% endif %}
+    </article>
+    <article class="panel">
+      <header class="panel-head"><h2>{{ icon('stock') }}คลังหลักมีไม่พอ</h2><b class="pill{% if summary.main_short_rows %} pill-warn{% endif %}">{{ summary.main_short_rows|length }}</b></header>
+      {% if summary.main_short_rows %}
+      <ul class="todo">
+        {% for r in summary.main_short_rows[:8] %}
+        <li{{ open_item(r) }}><span class="todo-name">{{ r['ชื่อรายการ'] }}</span>
+          <span class="todo-sub">ต้องเบิก {{ r['ควรเบิกเพิ่ม']|num }} {{ r['หน่วย'] }} · {{ r['_main_name'] or 'คลังหลัก' }}</span>
+          <span class="todo-val"><b class="bad">{{ r['คลังหลักมี']|num }}</b>คลังหลักมี</span></li>
+        {% endfor %}
+      </ul>
+      {% if summary.main_short_rows|length > 8 %}<a class="more-link" href="{{ url_for('need_page') }}#main-short">ดูทั้งหมด →</a>{% endif %}
+      {% else %}<p class="empty-line">{{ icon('st-ok') }}คลังหลักมีของพอทุกรายการที่ต้องเบิก</p>{% endif %}
+    </article>
+  </section>
+{% endif %}
+</div>

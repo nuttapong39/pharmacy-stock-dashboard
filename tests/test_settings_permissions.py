@@ -62,9 +62,9 @@ def test_admin_saves_standard_values_with_history(app, admin):
 
 def test_saved_standard_becomes_the_dashboard_default_for_everyone(app, admin, viewer):
     admin.post('/settings', data=form(cycle='3'), headers=ORIGIN)
-    html = viewer.get('/').get_data(as_text=True)
+    html = viewer.get('/need').get_data(as_text=True)
     assert 'value="3"' in html and 'class="params is-trial"' not in html            # คนอื่นเห็นค่ามาตรฐานใหม่ ไม่ใช่ค่าทดลอง
-    assert 'class="params is-trial"' in viewer.get('/?cycle=2').get_data(as_text=True)   # 2 ต่างจากมาตรฐานใหม่ (3) จึงเป็นค่าทดลอง
+    assert 'class="params is-trial"' in viewer.get('/need?cycle=2').get_data(as_text=True)   # 2 ต่างจากมาตรฐานใหม่ (3) จึงเป็นค่าทดลอง
 
 
 def test_saving_unchanged_values_writes_no_history(app, admin):
@@ -110,7 +110,7 @@ def test_permissions_page_is_admin_only(app, admin, viewer):
     assert viewer.get('/permissions').status_code == 403
     assert viewer.post('/permissions', data={'action': 'grant', 'login': 'plain1', 'role': 'settings'}, headers=ORIGIN).status_code == 403
     assert admin.get('/permissions').status_code == 200
-    assert 'สิทธิ์ผู้ใช้' not in viewer.get('/').get_data(as_text=True).split('<main')[0]        # ลิงก์เมนูเห็นเฉพาะผู้ดูแล
+    assert 'สิทธิ์ผู้ใช้' not in viewer.get('/need').get_data(as_text=True).split('<main')[0]        # ลิงก์เมนูเห็นเฉพาะผู้ดูแล
     assert 'สิทธิ์ผู้ใช้' in admin.get('/').get_data(as_text=True).split('<main')[0]
 
 
@@ -206,7 +206,7 @@ ACY_EXPORT = xlsx_bytes([[1, 'Acyclovir 400 mg', 'tablet', 'เวชภัณ�
 
 def test_compare_page_is_off_by_default(viewer):
     assert viewer.get('/compare').status_code == 404
-    assert 'href="/compare"' not in viewer.get('/').get_data(as_text=True)
+    assert 'href="/compare"' not in viewer.get('/need').get_data(as_text=True)
 
 
 def test_admin_turns_the_compare_page_on_with_history(app, admin, viewer):
@@ -214,7 +214,7 @@ def test_admin_turns_the_compare_page_on_with_history(app, admin, viewer):
     assert ext(app)['plan_settings'].tools()['compare_page'] is True
     assert ('compare_page', '0', '1', 'admin1') in {(h['key'], h['old_value'], h['new_value'], h['changed_by'])
                                                     for h in ext(app)['plan_settings'].history()}
-    assert 'href="/compare"' in viewer.get('/').get_data(as_text=True)
+    assert 'href="/compare"' in viewer.get('/need').get_data(as_text=True)
     assert viewer.get('/compare').status_code == 200
     admin.post('/settings', data=form(), headers=ORIGIN)                          # ไม่ติ๊ก = ปิด
     assert viewer.get('/compare').status_code == 404
