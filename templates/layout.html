@@ -56,7 +56,7 @@
   {% for key, label, ic, href, show in nav[:4] %}
   <a class="bottom-link{% if page == key %} is-active{% endif %}" href="{{ href }}"{% if page == key %} aria-current="page"{% endif %}>{{ icon(ic) }}<span>{{ label }}</span></a>
   {% endfor %}
-  <a class="bottom-link{% if page in ('compare', 'settings', 'permissions') %} is-active{% endif %}" href="{{ url_for('settings_page') }}">{{ icon('cog') }}<span>อื่น ๆ</span></a>
+  <a class="bottom-link{% if page in ('more', 'compare', 'settings', 'permissions') %} is-active{% endif %}" href="{{ url_for('more_page') }}"{% if page == 'more' %} aria-current="page"{% endif %}>{{ icon('cog') }}<span>อื่น ๆ</span></a>
 </nav>
 
 <dialog id="item-modal" class="modal" aria-label="รายละเอียดรายการ">

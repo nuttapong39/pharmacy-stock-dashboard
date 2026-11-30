@@ -1,0 +1,9 @@
+{% extends 'layout.html' %}
+{% block title %}ใกล้หมดอายุ · Dashboard คลังยา{% endblock %}
+{% block heading %}ใกล้หมดอายุ{% endblock %}
+{% block subheading %}รายการที่หมดอายุแล้วและจะหมดอายุ แยกตาม lot · ปรับจำนวนเดือนได้ที่หน้าตั้งค่า{% endblock %}
+{% block content %}
+<div id="expiry-body" hx-get="{{ url_for('partial_page', name='expiry', bg=1) }}" hx-trigger="every 300s" hx-swap="innerHTML">
+{% include '_expiry.html' %}
+</div>
+{% endblock %}

@@ -22,16 +22,16 @@ def lot(expire, value, days_left=None):
     return {'วันหมดอายุ': expire, 'มูลค่า': Decimal(value), 'เหลือ (วัน)': days_left if days_left is not None else 1}
 
 
-def test_expiry_value_by_month_puts_expired_lots_first_and_fills_empty_months():
+def test_expiry_value_by_month_puts_expired_lots_first_then_this_month_onwards():
     today = date(2026, 11, 30)
     rows = [lot(date(2026, 11, 16), '6757.92', -14), lot(date(2026, 11, 19), '10582.38', -11),
             lot(date(2026, 12, 13), '481.65'), lot(date(2026, 12, 24), '90'), lot(date(2027, 2, 1), '100'),
             lot(date(2027, 9, 1), '999')]                                              # เกิน 6 เดือน → ไม่นับ
     bars = overview.expiry_by_month(rows, today, months=6)
-    assert [b['label'] for b in bars] == ['หมดแล้ว', 'ธ.ค. 69', 'ม.ค. 70', 'ก.พ. 70', 'มี.ค. 70', 'เม.ย. 70', 'พ.ค. 70']
-    assert [b['value'] for b in bars] == [Decimal('17340.30'), Decimal('571.65'), 0, Decimal(100), 0, 0, 0]
+    assert [b['label'] for b in bars] == ['หมดแล้ว', 'พ.ย. 69', 'ธ.ค. 69', 'ม.ค. 70', 'ก.พ. 70', 'มี.ค. 70', 'เม.ย. 70']
+    assert [b['value'] for b in bars] == [Decimal('17340.30'), 0, Decimal('571.65'), 0, Decimal(100), 0, 0]
     assert bars[0]['expired'] and not bars[1]['expired']
-    assert bars[0]['pct'] == 100.0 and bars[2]['pct'] == 0
+    assert bars[0]['pct'] == 100.0 and bars[1]['pct'] == 0
 
 
 def test_expiry_by_month_without_data():

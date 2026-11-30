@@ -1,0 +1,59 @@
+{# เนื้อหาหน้าใกล้หมดอายุ: lot ที่หมดอายุแล้ว / ภายใน N เดือน (sql/05) + แท่งมูลค่ารายเดือน #}
+{% from '_icons.html' import icon %}
+{% from '_ui.html' import open_item %}
+{% macro lot_table(rows) %}
+  <table class="grid">
+    <thead><tr><th>ชื่อรายการ</th>{% if multi_dept %}<th>คลังย่อย</th>{% endif %}<th>เลขที่ lot</th><th>วันหมดอายุ</th>
+      <th class="r">เหลือ (วัน)</th><th class="r">คงเหลือ</th><th class="r">มูลค่า (บาท)</th></tr></thead>
+    <tbody>
+    {% for e in rows %}
+      <tr{{ open_item(e, row=True) }}>
+        <td class="c-name" data-label="ชื่อรายการ"><span class="nm">{{ e['ชื่อรายการ'] }}</span></td>
+        {% if multi_dept %}<td class="muted" data-label="คลังย่อย">{{ e['คลังย่อย'] }}</td>{% endif %}
+        <td data-label="เลขที่ lot">{{ e['เลขที่ lot'] or '–' }}</td>
+        <td data-label="วันหมดอายุ">{{ e['วันหมดอายุ']|thdate }}</td>
+        <td class="r" data-label="เหลือ (วัน)">{% if e['เหลือ (วัน)'] < 0 %}<span class="badge st-out">หมดแล้ว {{ -e['เหลือ (วัน)'] }} วัน</span>
+          {% elif e['เหลือ (วัน)'] <= 30 %}<span class="badge st-low">{{ e['เหลือ (วัน)']|num }} วัน</span>
+          {% else %}{{ e['เหลือ (วัน)']|num }}{% endif %}</td>
+        <td class="r" data-label="คงเหลือ"><b>{{ e['คงเหลือ']|num }}</b> <span class="unit">{{ e['หน่วย'] }}</span></td>
+        <td class="r" data-label="มูลค่า (บาท)">{{ e['มูลค่า']|num(2) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+{% endmacro %}
+{% if error %}
+  <div class="alert alert-bad" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
+{% elif expiry is none %}
+  <div class="alert alert-warn" role="status">{{ icon('alert') }}<span>ดึงข้อมูลวันหมดอายุจาก HOSxP ไม่ได้ในขณะนี้ — ลองใหม่อีกครั้งภายหลัง</span></div>
+{% else %}
+  <p class="data-time">{{ icon('clock') }}ข้อมูล ณ <b>{{ fetched_at|thdatetime }}</b></p>
+  <section class="expiry-top">
+    <div class="kpi-col">
+      <a class="kpi{% if expiry.expired %} kpi-bad{% endif %}" href="#expired">
+        <span class="kpi-label">{{ icon('alert') }}หมดอายุแล้ว</span>
+        <span class="kpi-value">{{ expiry.expired|length|num }}<small>lot</small></span>
+        <span class="kpi-note">มูลค่า <b>{{ expiry.expired_value|num }}</b> บาท · ยังอยู่ในยอดคงเหลือของ HOSxP แต่ไม่นับเป็นของที่ใช้ได้ตอนวางแผนเบิก</span>
+      </a>
+      <a class="kpi{% if expiry.soon %} kpi-warn{% endif %}" href="#soon">
+        <span class="kpi-label">{{ icon('calendar') }}หมดอายุภายใน {{ expiry.months }} เดือน</span>
+        <span class="kpi-value">{{ expiry.soon|length|num }}<small>lot</small></span>
+        <span class="kpi-note">มูลค่า <b>{{ expiry.soon_value|num }}</b> บาท · ใช้ก่อน หรือแลก/คืนคลังหลัก</span>
+      </a>
+    </div>
+    <article class="panel">
+      <header class="panel-head"><h2>มูลค่าที่จะหมดอายุ</h2><span class="muted">บาท · 6 เดือนข้างหน้า</span></header>
+      {% include '_expiry_bars.html' %}
+    </article>
+  </section>
+
+  <section class="panel" id="expired">
+    <header class="panel-head"><h2>{{ icon('alert') }}หมดอายุแล้ว</h2><b class="pill{% if expiry.expired %} pill-bad{% endif %}">{{ expiry.expired|length }}</b></header>
+    {% if expiry.expired %}{{ lot_table(expiry.expired) }}{% else %}<p class="empty-line">{{ icon('st-ok') }}ไม่มีรายการที่หมดอายุค้างในคลัง</p>{% endif %}
+  </section>
+  <section class="panel" id="soon">
+    <header class="panel-head"><h2>{{ icon('calendar') }}หมดอายุภายใน {{ expiry.months }} เดือน</h2><span class="muted">เรียงจากหมดอายุก่อน</span>
+      <b class="pill{% if expiry.soon %} pill-warn{% endif %}">{{ expiry.soon|length }}</b></header>
+    {% if expiry.soon %}{{ lot_table(expiry.soon) }}{% else %}<p class="empty-line">{{ icon('st-ok') }}ไม่มีรายการที่จะหมดอายุภายใน {{ expiry.months }} เดือน</p>{% endif %}
+  </section>
+{% endif %}

@@ -21,12 +21,12 @@ def test_password_matches(record, password, expected):
 
 # ── ต้อง login ก่อน ───────────────────────────────────────────────
 def test_unauthenticated_page_redirects_to_login_with_next(client):
-    r = client.get('/partials/live?bg=1')
+    r = client.get('/partials/need?bg=1')
     assert r.status_code == 302 and '/login?next=' in r.headers['Location']
 
 
 def test_unauthenticated_htmx_gets_401_with_hx_redirect(client):
-    r = client.get('/partials/live?bg=1', headers={'HX-Request': 'true'})
+    r = client.get('/partials/need?bg=1', headers={'HX-Request': 'true'})
     assert r.status_code == 401 and r.headers['HX-Redirect'].endswith('/login')
 
 
@@ -119,9 +119,9 @@ def test_open_redirect_is_blocked(client, target):
 
 
 def test_internal_next_is_honoured(client):
-    r = client.post('/login', data={'username': 'pharm1', 'password': 's3cret!', 'next': '/partials/live'},
+    r = client.post('/login', data={'username': 'pharm1', 'password': 's3cret!', 'next': '/partials/need'},
                     headers=ORIGIN)
-    assert r.headers['Location'] == '/partials/live'
+    assert r.headers['Location'] == '/partials/need'
 
 
 def test_idle_for_8_hours_logs_out(app, client):
@@ -137,7 +137,7 @@ def test_background_polling_does_not_extend_the_session(app, client):
     a = app.extensions['pharmacy']['auth']
     base = a._clock()
     a._clock = lambda: base + 5 * 3600
-    assert client.get('/partials/live?bg=1').status_code == 200      # polling ตอน 5 ชม. ไม่ต่ออายุ
+    assert client.get('/partials/need?bg=1').status_code == 200      # polling ตอน 5 ชม. ไม่ต่ออายุ
     a._clock = lambda: base + 8 * 3600 + 5
     assert client.get('/').status_code == 302                         # ครบ 8 ชม. นับจากการใช้งานจริงครั้งสุดท้าย
 

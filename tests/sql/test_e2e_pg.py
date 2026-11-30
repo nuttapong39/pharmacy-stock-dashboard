@@ -49,7 +49,7 @@ def test_login_against_real_officer_table(client):
 
 def test_dashboard_renders_real_query_results(client):
     login(client)
-    html = client.get('/').get_data(as_text=True)
+    html = client.get('/items').get_data(as_text=True)
     for name in ('Acyclovir 400 mg', 'Ceftriaxone 1G', 'Para 500', 'Omeprazole 20mg', 'ORS', 'เซรุ่มงูเห่า', 'ยาจ่ายก่อนรับเข้า'):
         assert name in html, name
     assert 'รายการอื่นของคลัง 2' not in html and 'ติดต่อ HOSxP ไม่ได้' not in html
@@ -66,21 +66,23 @@ def _row(html, item):
 def test_no_blank_cells_where_numbers_are_expected(client):
     """กันซ้ำกรณีชื่อคอลัมน์ถูก PostgreSQL ตัดทิ้ง (จะได้ '–' หรือค่าว่างแทนตัวเลข) — ค่าต้องปรากฏจริงในหน้าเว็บ"""
     login(client)
-    html = client.get('/partials/live?bg=1').get_data(as_text=True)
+    html = client.get('/partials/items?bg=1').get_data(as_text=True)
     ceftriaxone = _row(html, 'Ceftriaxone 1G')
-    assert 'ควรเบิก' in ceftriaxone and '75' in ceftriaxone and '3.00' in ceftriaxone      # เป้าหมาย 233 − 172 = 61 → 75 · ราคา 3.00
+    assert 'ควรเบิก' in ceftriaxone and '75' in ceftriaxone and '225' in ceftriaxone       # เป้าหมาย 233 − 172 = 61 → 75 · มูลค่า 75 × 3.00
     para = _row(html, 'Para 500')
-    assert 'หมด' in para and '100' in para and 'กล่อง ละ 100 tablet' in para
+    assert 'หมด' in para and '100' in para
     acyclovir = _row(html, 'Acyclovir 400 mg')
-    assert 'เกินคลัง' in acyclovir and '854' in acyclovir and '1.60' in acyclovir
-    assert 'ย้อนหลัง 90 วัน' in html
+    assert 'เกินคลัง' in acyclovir and '854' in acyclovir
+    assert 'ยอดใช้จาก 90 วันล่าสุด' in html
+    need = client.get('/partials/need?bg=1').get_data(as_text=True)
+    assert 'ปัดตามบรรจุ กล่อง ละ 100 tablet' in _row(need, 'Para 500')
 
 
 def test_trial_values_change_the_real_data_instantly(client):
     login(client)
-    html = client.get('/partials/live?cycle=8&reserve=1&overstock=13').get_data(as_text=True)
-    assert 'ใช้/สัปดาห์ × 9 สัปดาห์' in html and _row(html, 'ORS')                     # เป้าหมาย 23.33 × 9 = 210 → ORS ต้องเบิกเพิ่ม
-    assert 'ควรเบิก' in _row(html, 'ORS')
+    assert 'data-name="ors"' not in client.get('/partials/need').get_data(as_text=True)      # มาตรฐาน: ORS เพียงพอ
+    html = client.get('/partials/need?cycle=8&reserve=1&overstock=13').get_data(as_text=True)
+    assert 'ค่าทดลอง' in html and _row(html, 'ORS')                                    # เป้าหมาย 23.33 × 9 = 210 → ORS ต้องเบิกเพิ่ม
 
 
 def test_export_has_the_items_to_restock_in_urgency_order(client):

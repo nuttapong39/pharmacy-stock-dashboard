@@ -1,4 +1,5 @@
 """ค่ามาตรฐานการวางแผนเบิก (หน้าตั้งค่า) และสิทธิ์ผู้ใช้ (หน้าสิทธิ์ผู้ใช้) — เก็บใน SQLite ของแอป ไม่แตะ HOSxP"""
+import re
 import appdb
 import pytest
 
@@ -63,8 +64,8 @@ def test_admin_saves_standard_values_with_history(app, admin):
 def test_saved_standard_becomes_the_dashboard_default_for_everyone(app, admin, viewer):
     admin.post('/settings', data=form(cycle='3'), headers=ORIGIN)
     html = viewer.get('/need').get_data(as_text=True)
-    assert 'value="3"' in html and 'class="params is-trial"' not in html            # คนอื่นเห็นค่ามาตรฐานใหม่ ไม่ใช่ค่าทดลอง
-    assert 'class="params is-trial"' in viewer.get('/need?cycle=2').get_data(as_text=True)   # 2 ต่างจากมาตรฐานใหม่ (3) จึงเป็นค่าทดลอง
+    assert 'value="3"' in html and 'class="trial-flag"' not in html            # คนอื่นเห็นค่ามาตรฐานใหม่ ไม่ใช่ค่าทดลอง
+    assert 'class="trial-flag"' in viewer.get('/need?cycle=2').get_data(as_text=True)   # 2 ต่างจากมาตรฐานใหม่ (3) จึงเป็นค่าทดลอง
 
 
 def test_saving_unchanged_values_writes_no_history(app, admin):
@@ -118,7 +119,7 @@ def test_env_admin_is_listed_and_cannot_be_removed_from_the_web(admin):
     html = admin.get('/permissions').get_data(as_text=True)
     assert 'admin1' in html and 'ถอนผ่านหน้าเว็บไม่ได้' in html
     r = admin.post('/permissions', data={'action': 'revoke', 'login': 'admin1'}, headers=ORIGIN)
-    assert r.status_code == 400 and '.env' in r.get_data(as_text=True)
+    assert r.status_code == 400 and 'ผู้ดูแลเซิร์ฟเวอร์กำหนดไว้' in r.get_data(as_text=True)
     r = admin.post('/permissions', data={'action': 'grant', 'login': 'admin1', 'role': 'settings'}, headers=ORIGIN)
     assert r.status_code == 400
 
@@ -126,7 +127,7 @@ def test_env_admin_is_listed_and_cannot_be_removed_from_the_web(admin):
 def test_search_finds_active_officers_only(admin):
     html = admin.get('/permissions?q=ภก').get_data(as_text=True)
     assert 'editor1' in html and 'pharm1' in html and 'gone' not in html
-    assert 'ไม่พบ officer' in admin.get('/permissions?q=ไม่มีใคร').get_data(as_text=True)
+    assert 'ไม่พบผู้ใช้ HOSxP' in admin.get('/permissions?q=ไม่มีใคร').get_data(as_text=True)
 
 
 def test_search_text_is_a_parameter_not_sql(app, admin, fake):
@@ -262,3 +263,27 @@ def test_admin_sets_the_near_expiry_window_with_history(app, admin):
     assert ext(app)['plan_settings'].current().expire_months == 6
     assert ('expire_months', '3', '6') in {(h['key'], h['old_value'], h['new_value']) for h in ext(app)['plan_settings'].history()}
     assert admin.post('/settings', data=form(expire_months='0'), headers=ORIGIN).status_code == 400
+
+
+def test_settings_page_has_a_live_worked_example_and_plain_words(admin):
+    html = admin.get('/settings').get_data(as_text=True)
+    example = html.split('class="panel example-panel"')[1].split('</aside>')[0]
+    assert 'data-ex="need"' in example and '>220<' in example            # 100 × (2 + 1) − 80
+    assert 'aria-current="page"' in html.split('<span>ตั้งค่า</span>')[0][-300:]
+
+
+def test_pages_do_not_show_technical_words(admin):
+    for url in ('/', '/need', '/items', '/expiry', '/settings', '/permissions'):
+        html = admin.get(url).get_data(as_text=True)
+        visible = re.sub(r'<[^>]+>', ' ', re.sub(r'<(script|svg)[\s\S]*?</\1>', ' ', html))
+        for word in ('.env', 'officer', 'ADMIN_LOGINS'):
+            assert word not in visible, (url, word)
+
+
+def test_mobile_more_menu_lists_only_the_pages_the_user_may_open(admin, viewer):
+    html = admin.get('/more').get_data(as_text=True)
+    menu = html.split('class="panel more-list"')[1].split('</nav>')[0]
+    assert '<span>ตั้งค่า</span>' in menu and '<span>สิทธิ์ผู้ใช้</span>' in menu and 'ออกจากระบบ' in html
+    assert 'href="/more" aria-current="page"' in html
+    menu = viewer.get('/more').get_data(as_text=True).split('class="panel more-list"')[1].split('</nav>')[0]
+    assert 'สิทธิ์ผู้ใช้' not in menu and 'ตั้งค่า' not in menu

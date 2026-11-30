@@ -74,7 +74,7 @@ class PlanParams:
     show_minmax: bool = False                 # "ใช้ทั้งสองวิธี": เพิ่มคอลัมน์อ้างอิง Min/Max
     min_months: Decimal = Decimal(1)
     max_months: Decimal = Decimal(3)
-    expire_months: Decimal = Decimal(3)       # แท็บใกล้หมดอายุ: แสดง lot ที่หมดอายุภายในกี่เดือน
+    expire_months: Decimal = Decimal(3)       # หน้าใกล้หมดอายุ: แสดง lot ที่หมดอายุภายในกี่เดือน
 
     @property
     def horizon_weeks(self):

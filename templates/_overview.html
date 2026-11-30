@@ -1,7 +1,7 @@
 {# เนื้อหาหน้าภาพรวม — รีเฟรชตัวเองทุก 5 นาที (แทนที่ทั้งก้อน) #}
 {% from '_icons.html' import icon %}
-{% from '_ui.html' import open_item, money %}
-<div id="overview" hx-get="{{ url_for('partial_overview', bg=1) }}" hx-trigger="every 300s" hx-swap="outerHTML">
+{% from '_ui.html' import open_item %}
+<div id="overview" hx-get="{{ url_for('partial_page', name='overview', bg=1) }}" hx-trigger="every 300s" hx-swap="outerHTML">
 {% if error %}
   <div class="alert alert-bad" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
 {% else %}
@@ -72,18 +72,7 @@
     </article>
     <article class="panel">
       <header class="panel-head"><h2>มูลค่าที่จะหมดอายุ</h2><span class="muted">บาท · 6 เดือนข้างหน้า</span></header>
-      {% if charts.expiry_months is none %}<p class="empty-line">ดึงข้อมูลวันหมดอายุไม่ได้</p>
-      {% else %}
-      <div class="vbars" role="img" aria-label="มูลค่าที่จะหมดอายุรายเดือน">
-        {% for b in charts.expiry_months %}
-        <div class="vbar{% if b.expired %} is-expired{% endif %}">
-          <span class="vbar-val">{{ b.value|num if b.value else '–' }}</span>
-          <svg viewBox="0 0 10 100" preserveAspectRatio="none" aria-hidden="true"><rect class="vbar-track" width="10" height="100" rx="1.5"/>{% if b.pct %}<rect class="vbar-fill" y="{{ 100 - b.pct }}" width="10" height="{{ b.pct }}" rx="1.5"/>{% endif %}</svg>
-          <span class="vbar-label">{{ b.label }}</span>
-        </div>
-        {% endfor %}
-      </div>
-      {% endif %}
+      {% include '_expiry_bars.html' %}
     </article>
   </section>
 
@@ -115,7 +104,7 @@
       </ul>
       <a class="more-link" href="{{ url_for('expiry_page') }}">ดูใกล้หมดอายุทั้งหมด →</a>
       {% elif expiry is none %}<p class="empty-line">ดึงข้อมูลวันหมดอายุไม่ได้</p>
-      {% else %}<p class="empty-line">{{ icon('st-ok') }}ไม่มียาหมดอายุค้างในคลัง</p>{% endif %}
+      {% else %}<p class="empty-line">{{ icon('st-ok') }}ไม่มีรายการที่หมดอายุค้างในคลัง</p>{% endif %}
     </article>
     <article class="panel">
       <header class="panel-head"><h2>{{ icon('stock') }}คลังหลักมีไม่พอ</h2><b class="pill{% if summary.main_short_rows %} pill-warn{% endif %}">{{ summary.main_short_rows|length }}</b></header>

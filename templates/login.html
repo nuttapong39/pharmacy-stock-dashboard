@@ -1,27 +1,15 @@
-{% extends 'base.html' %}
-{% from '_icons.html' import icon %}
+{% extends 'plain.html' %}
 {% block title %}เข้าสู่ระบบ · Dashboard คลังยา{% endblock %}
-{% block body_class %}page-login{% endblock %}
-{% block body %}
-<main class="login-card">
-  <div class="login-hero">
-    <div class="hero-mark hero-logo"><img src="{{ url_for('static', filename='img/logo-192.png') }}" width="64" height="64" alt=""></div>
-    <h1>Dashboard คลังยา</h1>
-    {% if hospital_name %}<p class="hero-hospital">{{ hospital_name }}</p>{% endif %}
-    <p>ติดตามสต็อกยาแบบเรียลไทม์</p>
-    {{ icon('pill', 'hero-bg') }}
-  </div>
-  <div class="login-body">
-    <p class="muted">เข้าสู่ระบบด้วยบัญชี HOSxP</p>
-    {% if error %}<div class="banner banner-error" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>{% endif %}
-    <form method="post" action="{{ url_for('login') }}" autocomplete="off">
-      <input type="hidden" name="next" value="{{ next or '' }}">
-      <label for="username">ชื่อผู้ใช้</label>
-      <input id="username" name="username" type="text" maxlength="100" required autofocus autocapitalize="off" spellcheck="false">
-      <label for="password">รหัสผ่าน</label>
-      <input id="password" name="password" type="password" required>
-      <button type="submit" class="btn btn-primary">เข้าสู่ระบบ</button>
-    </form>
-  </div>
-</main>
+{% block content %}
+<h1 class="plain-h1">เข้าสู่ระบบ</h1>
+<p class="muted">ใช้ชื่อผู้ใช้และรหัสผ่านเดียวกับ HOSxP</p>
+{% if error %}<div class="alert alert-bad" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>{% endif %}
+<form method="post" action="{{ url_for('login') }}" autocomplete="off" class="login-form">
+  <input type="hidden" name="next" value="{{ next or '' }}">
+  <label class="field" for="username"><span>ชื่อผู้ใช้</span>
+    <input id="username" name="username" type="text" maxlength="100" required autofocus autocapitalize="off" spellcheck="false"></label>
+  <label class="field" for="password"><span>รหัสผ่าน</span>
+    <input id="password" name="password" type="password" required></label>
+  <button type="submit" class="btn btn-primary btn-block">เข้าสู่ระบบ</button>
+</form>
 {% endblock %}

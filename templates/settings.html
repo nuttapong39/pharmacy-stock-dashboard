@@ -1,74 +1,88 @@
-{% extends 'base.html' %}
-{% from '_icons.html' import icon %}
-{% block title %}ตั้งค่า · Dashboard แผนเบิกยา{% endblock %}
+{% extends 'layout.html' %}
+{% block title %}ตั้งค่า · Dashboard คลังยา{% endblock %}
+{% block heading %}ตั้งค่า{% endblock %}
+{% block subheading %}ค่ามาตรฐานที่ทุกคนเห็นบน Dashboard · บันทึกในระบบนี้เท่านั้น ไม่แก้ไขข้อมูลใน HOSxP{% endblock %}
 {% block content %}
-<h1 class="page-title">{{ icon('cog') }}ตั้งค่ามาตรฐานการวางแผนเบิก</h1>
-<p class="muted">ค่ามาตรฐานมีผลกับทุกคนที่เปิด Dashboard — ผู้ใช้แต่ละคนยังลองค่าทดลองบนหน้าจอของตัวเองได้เสมอโดยไม่กระทบคนอื่น
-  ระบบบันทึกค่าไว้ในฐานข้อมูลของแอป ไม่เขียน HOSxP</p>
+{% if saved %}<div class="alert alert-ok" role="status">{{ icon('st-ok') }}<span>บันทึกค่ามาตรฐานแล้ว — ทุกคนเห็นค่าใหม่ทันที</span></div>{% endif %}
+{% for e in errors %}<div class="alert alert-bad" role="alert">{{ icon('alert') }}<span>{{ e }}</span></div>{% endfor %}
+{% for w in warnings %}<div class="alert alert-warn" role="status">{{ icon('alert') }}<span>{{ w }}</span></div>{% endfor %}
+{% if not can_edit_settings %}<div class="alert alert-warn" role="status">{{ icon('alert') }}<span>คุณดูค่าได้อย่างเดียว — ผู้ที่ได้รับสิทธิ์ "แก้ค่ามาตรฐาน" หรือผู้ดูแลระบบเท่านั้นที่บันทึกได้</span></div>{% endif %}
 
-{% if saved %}<div class="banner banner-ok" role="status">{{ icon('st-ok') }}<span>บันทึกค่ามาตรฐานแล้ว</span></div>{% endif %}
-{% for e in errors %}<div class="banner banner-error" role="alert">{{ icon('alert') }}<span>{{ e }}</span></div>{% endfor %}
-{% for w in warnings %}<div class="banner banner-warn" role="status">{{ icon('alert') }}<span>{{ w }}</span></div>{% endfor %}
+<form method="post" action="{{ url_for('settings_save') }}" class="settings-form" id="settings-form">
+  <div class="grid-2">
+    <fieldset class="panel" {% if not can_edit_settings %}disabled{% endif %}>
+      <legend>รอบการเบิก</legend>
+      <p class="help">ระบบคำนวณว่า "ควรเบิกเพิ่ม" เท่าไร ให้มีของพอใช้จนถึงรอบเบิกถัดไป บวกส่วนสำรอง</p>
+      <label class="field"><span>เบิกทุกกี่สัปดาห์</span>
+        <input type="number" name="cycle" min="0.5" max="8" step="0.5" required value="{{ params.cycle_weeks|plain }}">
+        <small>0.5 = สัปดาห์ละ 2 ครั้ง · ค่าเริ่มต้นของระบบ {{ defaults_env.cycle_weeks|plain }}</small></label>
+      <label class="field"><span>สำรองเผื่อกี่สัปดาห์</span>
+        <input type="number" name="reserve" min="0" max="8" step="0.5" required value="{{ params.reserve_weeks|plain }}">
+        <small>เผื่อของมาช้าหรือใช้มากผิดปกติ · ค่าเริ่มต้นของระบบ {{ defaults_env.reserve_weeks|plain }}</small></label>
+      <label class="field"><span>ถือว่าเกินคลังเมื่อพอใช้เกิน (สัปดาห์)</span>
+        <input type="number" name="overstock" min="1" max="52" step="1" required value="{{ params.overstock_weeks|plain }}">
+        <small>13 สัปดาห์ ≈ 3 เดือน · ค่าเริ่มต้นของระบบ {{ defaults_env.overstock_weeks|plain }}</small></label>
+    </fieldset>
 
-<form method="post" action="{{ url_for('settings_save') }}" class="settings-form">
-  <fieldset {% if not can_edit_settings %}disabled{% endif %}>
-    <legend>การวางแผนเบิกตามรอบการเบิก</legend>
-    <label class="field"><span>รอบการเบิก (สัปดาห์)</span>
-      <input type="number" name="cycle" min="0.5" max="8" step="0.5" required value="{{ params.cycle_weeks|plain }}">
-      <small>เบิกจากคลังหลักทุกกี่สัปดาห์ (0.5 = สัปดาห์ละ 2 ครั้ง) · ค่าเริ่มต้นจาก .env: {{ defaults_env.cycle_weeks|plain }}</small></label>
-    <label class="field"><span>สัปดาห์สำรอง</span>
-      <input type="number" name="reserve" min="0" max="8" step="0.5" required value="{{ params.reserve_weeks|plain }}">
-      <small>เผื่อของมาช้าหรือใช้มากผิดปกติ · ค่าเริ่มต้นจาก .env: {{ defaults_env.reserve_weeks|plain }}</small></label>
-    <label class="field"><span>เกณฑ์เกินคลัง (สัปดาห์)</span>
-      <input type="number" name="overstock" min="1" max="52" step="1" required value="{{ params.overstock_weeks|plain }}">
-      <small>ถ้ายามีพอใช้เกินจำนวนนี้ ถือว่าเกินคลัง (13 สัปดาห์ ≈ 3 เดือน) · ค่าเริ่มต้นจาก .env: {{ defaults_env.overstock_weeks|plain }}</small></label>
-  </fieldset>
-  <fieldset {% if not can_edit_settings %}disabled{% endif %}>
-    <legend>ใช้ทั้งสองวิธี (เทียบกับวิธี Min/Max เดิม)</legend>
-    <label class="field check"><input type="checkbox" name="show_minmax" value="1" {% if params.show_minmax %}checked{% endif %}>
-      <span>แสดงคอลัมน์ Min, Max และ "ควรเบิก (Min/Max)" คู่กับวิธีรอบการเบิก ในตารางวางแผนและไฟล์ Excel</span>
-      <small>เป็นคอลัมน์อ้างอิงเท่านั้น — สถานะ การ์ด และตัวเลขรวมยังคิดจากวิธีรอบการเบิก</small></label>
-    <label class="field"><span>Min (เดือน)</span>
-      <input type="number" name="min_months" min="0.5" max="6" step="0.5" required value="{{ params.min_months|plain }}"></label>
-    <label class="field"><span>Max (เดือน)</span>
-      <input type="number" name="max_months" min="0.5" max="12" step="0.5" required value="{{ params.max_months|plain }}"></label>
-  </fieldset>
-  <fieldset {% if not can_edit_settings %}disabled{% endif %}>
-    <legend>ยาใกล้หมดอายุ</legend>
-    <label class="field"><span>แสดงยาที่หมดอายุภายใน (เดือน)</span>
-      <input type="number" name="expire_months" min="1" max="12" step="1" required value="{{ params.expire_months|plain }}">
-      <small>ใช้กับแท็บ "ใกล้หมดอายุ" — ยาที่หมดอายุแล้วแสดงเสมอ และไม่นับเป็นยอดใช้ได้ในการวางแผนเบิก</small></label>
-  </fieldset>
-  <fieldset {% if not can_edit_settings %}disabled{% endif %}>
-    <legend>เครื่องมือ</legend>
-    <label class="field check"><input type="checkbox" name="compare_page" value="1" {% if tools.compare_page %}checked{% endif %}>
-      <span>เปิดหน้า "เทียบยอดกับ HOSxP"</span>
-      <small>ให้ทุกคนที่เข้าสู่ระบบอัปโหลดไฟล์ export คลังย่อยจาก HOSxP (.xls/.xlsx) เพื่อเทียบยอดคงเหลือกับ Dashboard รายการต่อรายการ
-        — ระบบอ่านไฟล์แล้วทิ้ง ไม่บันทึกไฟล์</small></label>
-  </fieldset>
+    <aside class="panel example-panel" aria-live="polite">
+      <h2>ตัวอย่างการคำนวณ</h2>
+      <p class="help">ยาตัวหนึ่งใช้ <b>100 เม็ดต่อสัปดาห์</b> เหลือในคลัง <b>80 เม็ด</b> ไม่มีค้างเบิก</p>
+      <ol class="example-steps">
+        <li>เป้าหมายคงคลัง = 100 × (<b data-ex="cycle">{{ params.cycle_weeks|plain }}</b> + <b data-ex="reserve">{{ params.reserve_weeks|plain }}</b>) สัปดาห์
+          = <b data-ex="target">{{ (100 * (params.cycle_weeks + params.reserve_weeks))|num }}</b> เม็ด</li>
+        <li>ควรเบิกเพิ่ม = <b data-ex="target2">{{ (100 * (params.cycle_weeks + params.reserve_weeks))|num }}</b> − 80
+          = <b class="ex-big" data-ex="need">{{ [100 * (params.cycle_weeks + params.reserve_weeks) - 80, 0]|max|num }}</b> เม็ด</li>
+        <li>ถ้ามีเกิน <b data-ex="over">{{ (100 * params.overstock_weeks)|num }}</b> เม็ด (พอใช้เกิน <b data-ex="overw">{{ params.overstock_weeks|plain }}</b> สัปดาห์) จะขึ้นสถานะ "เกินคลัง"</li>
+      </ol>
+      <p class="muted small">ตัวเลขเปลี่ยนตามค่าที่กรอกทางซ้าย · ของจริงปัดขึ้นเป็นหน่วยบรรจุเมื่อทราบ</p>
+    </aside>
+
+    <fieldset class="panel" {% if not can_edit_settings %}disabled{% endif %}>
+      <legend>ยาใกล้หมดอายุ</legend>
+      <label class="field"><span>แสดงยาที่จะหมดอายุภายใน (เดือน)</span>
+        <input type="number" name="expire_months" min="1" max="12" step="1" required value="{{ params.expire_months|plain }}">
+        <small>ใช้กับหน้า "ใกล้หมดอายุ" — ยาที่หมดอายุแล้วแสดงเสมอ และไม่นับเป็นของที่ใช้ได้ตอนวางแผนเบิก</small></label>
+    </fieldset>
+
+    <fieldset class="panel" {% if not can_edit_settings %}disabled{% endif %}>
+      <legend>เทียบกับวิธี Min/Max เดิม</legend>
+      <label class="field check"><input type="checkbox" name="show_minmax" value="1" {% if params.show_minmax %}checked{% endif %}>
+        <span>แสดงคอลัมน์ Min, Max และ "ควรเบิกเพิ่ม (Min/Max)" คู่กัน ในหน้ารายการทั้งหมดและไฟล์ Excel</span></label>
+      <p class="help small">เป็นคอลัมน์อ้างอิงเท่านั้น — สถานะและตัวเลขรวมยังคิดจากรอบการเบิก</p>
+      <div class="field-row">
+        <label class="field"><span>Min (เดือน)</span>
+          <input type="number" name="min_months" min="0.5" max="6" step="0.5" required value="{{ params.min_months|plain }}"></label>
+        <label class="field"><span>Max (เดือน)</span>
+          <input type="number" name="max_months" min="0.5" max="12" step="0.5" required value="{{ params.max_months|plain }}"></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="panel" {% if not can_edit_settings %}disabled{% endif %}>
+      <legend>เครื่องมือ</legend>
+      <label class="field check"><input type="checkbox" name="compare_page" value="1" {% if tools.compare_page %}checked{% endif %}>
+        <span>เปิดหน้า "เทียบยอด HOSxP"</span></label>
+      <p class="help small">ให้ทุกคนอัปโหลดไฟล์ export คลังย่อยจาก HOSxP (.xls/.xlsx) เพื่อเทียบยอดคงเหลือกับ Dashboard ทีละรายการ — ระบบอ่านไฟล์แล้วทิ้ง ไม่เก็บไฟล์</p>
+    </fieldset>
+  </div>
   {% if can_edit_settings %}
-  <button type="submit" class="btn btn-primary btn-inline">บันทึกค่ามาตรฐาน</button>
-  {% else %}
-  <p class="banner banner-warn" role="status">{{ icon('alert') }}<span>คุณดูค่าได้อย่างเดียว — ผู้ที่ได้รับสิทธิ์ "แก้ค่ามาตรฐาน" หรือผู้ดูแลระบบเท่านั้นที่บันทึกได้</span></p>
+  <div class="form-actions"><button type="submit" class="btn btn-primary">บันทึกค่ามาตรฐาน</button>
+    {% if last_update %}<span class="muted">แก้ล่าสุดโดย <b>{{ last_update[0] }}</b> เมื่อ {{ last_update[1]|thdatetime }}</span>{% endif %}</div>
   {% endif %}
 </form>
 
-{% if last_update %}
-<p class="muted">แก้ล่าสุดโดย <strong>{{ last_update[0] }}</strong> เมื่อ {{ last_update[1]|thdatetime }}</p>
-{% endif %}
-
-<h2 class="sec-title">ประวัติการแก้ค่า</h2>
-{% if history %}
-<div class="minwrap"><table class="mini">
-  <thead><tr><th>เมื่อ</th><th>ผู้แก้</th><th>ค่า</th><th class="r">เดิม</th><th class="r">ใหม่</th></tr></thead>
-  <tbody>
-  {% for h in history %}
-    <tr><td>{{ h.changed_at|thdatetime }}</td><td>{{ h.changed_by }}</td><td>{{ h.label }}</td>
-        <td class="r">{{ h.old_value if h.key not in on_off_keys else ('เปิด' if h.old_value == '1' else 'ปิด') }}</td>
-        <td class="r">{{ h.new_value if h.key not in on_off_keys else ('เปิด' if h.new_value == '1' else 'ปิด') }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table></div>
-{% else %}<p class="muted">ยังไม่เคยมีการแก้ค่ามาตรฐาน (ใช้ค่าเริ่มต้นจาก .env)</p>{% endif %}
-<p class="more"><a class="btn btn-soft" href="{{ url_for('dashboard') }}">กลับไป Dashboard</a></p>
+<section class="panel">
+  <header class="panel-head"><h2>ประวัติการแก้ค่า</h2></header>
+  {% if history %}
+  <div class="tablewrap"><table class="grid compact">
+    <thead><tr><th>เมื่อ</th><th>ผู้แก้</th><th>ค่า</th><th class="r">เดิม</th><th class="r">ใหม่</th></tr></thead>
+    <tbody>
+    {% for h in history %}
+      <tr><td>{{ h.changed_at|thdatetime }}</td><td>{{ h.changed_by }}</td><td>{{ h.label }}</td>
+          <td class="r">{{ h.old_value if h.key not in on_off_keys else ('เปิด' if h.old_value == '1' else 'ปิด') }}</td>
+          <td class="r">{{ h.new_value if h.key not in on_off_keys else ('เปิด' if h.new_value == '1' else 'ปิด') }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="empty-line">ยังไม่เคยมีการแก้ค่ามาตรฐาน (ใช้ค่าเริ่มต้นของระบบ)</p>{% endif %}
+</section>
 {% endblock %}

@@ -1,7 +1,6 @@
 {# macro ที่ใช้ร่วมกันของหน้าใหม่ #}
-{# กดแถว/การ์ดแล้วเปิดหน้าต่างรายละเอียด — static/ui.js อ่าน data-item · แถวตารางคง role row ส่วนอื่นเป็นปุ่ม #}
+{# กดแถว/การ์ดแล้วเปิดหน้าต่างรายละเอียด — static/ui.js อ่าน data-item · แถวตารางคง role row ส่วนอื่นเป็นปุ่ม
+   แถวที่ไม่มีรหัส (เช่น ตารางแบบหน้าจอ HOSxP) กดไม่ได้ #}
 {% macro open_item(r, row=False) -%}
-{% if r and r['รหัสรายการ'] is not none and r['รหัสคลังย่อย'] is not none %} data-item="{{ url_for('partial_item', dept=r['รหัสคลังย่อย'], item=r['รหัสรายการ']) }}" tabindex="0"{% if not row %} role="button"{% endif %} aria-haspopup="dialog" aria-label="ดูรายละเอียด {{ r['ชื่อรายการ'] }}"{% endif %}
+{% if r and r.get('รหัสรายการ') is not none and r.get('รหัสคลังย่อย') is not none %} data-item="{{ url_for('partial_item', dept=r['รหัสคลังย่อย'], item=r['รหัสรายการ']) }}" tabindex="0"{% if not row %} role="button"{% endif %} aria-haspopup="dialog" aria-label="ดูรายละเอียด {{ r['ชื่อรายการ'] }}"{% endif %}
 {%- endmacro %}
-
-{% macro money(v) -%}{{ v|num }}{%- endmacro %}

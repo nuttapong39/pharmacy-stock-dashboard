@@ -44,7 +44,7 @@ def test_every_column_key_used_in_templates_exists():
     """คีย์ r['…'] ในเทมเพลตมาจากแถวแผน (planning.ROW_KEYS) หรือคอลัมน์ของ sql/01 เท่านั้น"""
     available = set(planning.ROW_KEYS) | set(planning.MINMAX_KEYS) | _aliases(_read(data_mod.STOCK_QUERY))
     used = set()
-    for name in ('_live.html',):
+    for name in ('_need.html', '_items.html', '_overview.html'):
         used |= set(re.findall(r"r\['([^']+)'\]", (config.BASE_DIR / 'templates' / name).read_text(encoding='utf-8')))
     assert used, 'ไม่พบคอลัมน์ในเทมเพลต — regex ผิด?'
     used = {k for k in used if not k.startswith('_')}         # ค่าภายในของแถวแผน (_main_short ฯลฯ) ไม่ใช่คอลัมน์

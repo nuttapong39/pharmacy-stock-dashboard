@@ -68,7 +68,8 @@ a { color: var(--brand); }
 .page-sub:empty { display: none; }
 .page-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .page { max-width: 1500px; }
-.data-time { display: flex; align-items: center; gap: .4rem; margin: -.4rem 0 1rem; color: var(--muted); font-size: .88rem; }
+.data-time { margin: -.4rem 0 1rem; color: var(--muted); font-size: .88rem; }
+.data-time .i { margin-right: .35rem; vertical-align: -.2em; }
 .section-title { margin: 1.6rem 0 .7rem; font-size: 1.12rem; }
 
 .bottom-nav { display: none; }
@@ -345,3 +346,179 @@ a { color: var(--brand); }
   .wk-axis b { font-size: .64rem; } .wk-axis span { font-size: .62rem; }
 }
 .need-table .need strong { font-size: 1.3rem; color: var(--g-deep); }
+
+/* ══ หน้าต้องเบิก / รายการทั้งหมด / ใกล้หมดอายุ / ตั้งค่า / สิทธิ์ / เทียบยอด / เข้าสู่ระบบ ══ */
+.btn.is-on { border-color: var(--near-fill); background: var(--near-bg); color: #6b4a07; }
+.btn-block { width: 100%; }
+.small { font-size: .84rem; }
+.sub-title { margin: .2rem 0 .5rem; font-size: .98rem; }
+.panel + .panel, .stat-strip + .panel, .toolbar + .panel, .grid-2 + .panel, .chips + .panel, .settings-form + .panel { margin-top: .9rem; }
+.trial-flag { margin-left: .3rem; padding: .02rem .5rem; border-radius: 999px; background: var(--near-bg); color: #6b4a07; font-size: .8rem; }
+.print-only { display: none; }
+
+/* ฟอร์ม */
+.field { display: flex; flex-direction: column; gap: .25rem; margin: 0 0 .85rem; }
+.field > span { font-weight: 600; }
+.field small { color: var(--muted); font-size: .82rem; }
+.field.check { flex-direction: row; align-items: flex-start; gap: .55rem; }
+.field.check > span { font-weight: 400; }
+.field.check input { margin-top: .3rem; width: 1.1rem; height: 1.1rem; accent-color: var(--brand); flex: none; }
+input[type="number"], input[type="text"], input[type="password"], input[type="search"], select, input[type="file"] {
+  min-height: 40px; padding: .4rem .7rem; border: 1px solid var(--line); border-radius: 9px; background: var(--surface);
+  color: var(--text); font: inherit; }
+input:focus, select:focus { border-color: var(--brand); outline: none; box-shadow: 0 0 0 3px var(--brand-soft); }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+fieldset.panel { margin: 0; min-width: 0; }
+fieldset.panel legend { float: left; width: 100%; margin-bottom: .6rem; padding: 0; font-size: 1rem; font-weight: 700; }
+fieldset.panel legend + * { clear: both; }
+fieldset[disabled] { opacity: .75; }
+.help { margin: 0 0 .8rem; color: var(--muted); }
+.form-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 1rem 0; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+.example-panel { background: var(--brand-soft); border-color: var(--brand-line); }
+.example-panel h2 { font-size: 1rem; margin-bottom: .5rem; }
+.example-steps { margin: 0 0 .6rem; padding-left: 1.3rem; display: grid; gap: .45rem; }
+.ex-big { font-size: 1.2rem; color: var(--brand); }
+.inline-form { display: inline-flex; gap: .4rem; align-items: center; margin: 0; }
+
+/* แถบเครื่องมือ: ค้นหา / กรอง / สลับชุดคอลัมน์ */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: 0 0 .9rem; }
+.search { position: relative; display: flex; align-items: center; flex: 1 1 260px; max-width: 420px; }
+.search .i { position: absolute; left: .7rem; color: var(--faint); }
+.search input { width: 100%; padding-left: 2.2rem; }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--line-2); }
+.seg-btn { border: 0; padding: .4rem .8rem; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.seg-btn.is-active { background: var(--surface); color: var(--brand); box-shadow: var(--shadow); }
+.chips { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 .8rem; }
+.chip { display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: .9rem; cursor: pointer; }
+.chip b { font-variant-numeric: tabular-nums; }
+.chip.is-active { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+#items-body[data-view="plan"] .view-hosxp, #items-body[data-view="hosxp"] .view-plan { display: none; }
+
+/* สรุปตัวเลขแถวเดียว (หน้าต้องเบิก) */
+.stat-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; margin-bottom: .9rem; }
+.stat { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .4rem; padding: .7rem 1rem; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.stat span { flex-basis: 100%; color: var(--muted); font-size: .86rem; font-weight: 600; }
+.stat b { font-size: 1.45rem; font-variant-numeric: tabular-nums; }
+.stat small { color: var(--muted); }
+.stat.is-bad b { color: var(--out); } .stat.is-warn b { color: var(--low); }
+a.stat:hover { border-color: var(--brand); }
+
+/* ข้อควรตรวจ (พับได้) */
+.checks { margin: 0 0 .9rem; padding: .6rem 1rem; border-radius: 10px; background: var(--near-bg); border: 1px solid #f1dc94; color: #5c3f06; }
+.checks summary { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; font-weight: 600; cursor: pointer; }
+.checks-body { padding-top: .5rem; font-size: .92rem; }
+.checks-body p { margin: .4rem 0; }
+
+/* ตาราง */
+.tablewrap { overflow: auto; max-width: 100%; }
+.table-panel { padding: 0; overflow: hidden; }
+.table-panel .tablewrap { max-height: calc(100vh - 230px); }
+.grid { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .92rem; }
+.grid th { position: sticky; top: 0; z-index: 1; padding: .6rem .7rem; background: var(--surface-2); border-bottom: 1px solid var(--line);
+  color: var(--muted); font-size: .8rem; font-weight: 700; text-align: left; white-space: nowrap; }
+.grid th.r { text-align: right; }
+.grid td { padding: .55rem .7rem; border-bottom: 1px solid var(--line-2); vertical-align: middle; }
+.grid tbody tr:last-child td { border-bottom: 0; }
+.grid tbody tr[data-item]:hover td { background: var(--surface-2); }
+.grid.compact td, .grid.compact th { padding: .4rem .6rem; }
+.grid th[data-sort] { cursor: pointer; user-select: none; }
+.grid th[data-sort]:hover { color: var(--brand); }
+.grid th.sort-asc::after { content: " \25B2"; } .grid th.sort-desc::after { content: " \25BC"; }
+.c-name { min-width: 220px; }
+.c-name .nm { font-weight: 600; }
+.sub { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; }
+.unit { color: var(--muted); font-size: .82rem; }
+.tags { display: inline-flex; flex-wrap: wrap; gap: .25rem; margin-left: .35rem; vertical-align: 1px; }
+.col-need b { font-size: 1.15rem; color: var(--brand); }
+th.col-need { color: var(--brand); }
+.is-short, td.is-short { color: var(--out); font-weight: 700; }
+.abc { display: inline-block; min-width: 1.6rem; padding: 0 .35rem; border-radius: 6px; text-align: center; font-weight: 700; font-size: .8rem; }
+.abc-A { background: var(--out-bg); color: var(--out); } .abc-B { background: var(--near-bg); color: var(--near); } .abc-C { background: var(--idle-bg); color: var(--idle); }
+.need-group { padding: 0; overflow: hidden; }
+.need-group .grid th { position: static; }
+.group-head { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem; padding: .75rem 1rem; border-bottom: 1px solid var(--line); }
+.group-head .muted { font-size: .86rem; }
+.need-group.st-out { border-top: 3px solid var(--out-fill); } .need-group.st-low { border-top: 3px solid var(--low-fill); }
+.need-group.st-near { border-top: 3px solid var(--near-fill); }
+.empty-panel { display: flex; align-items: center; gap: .6rem; padding: 1.4rem; color: var(--muted); font-weight: 600; }
+.empty-panel .i { color: var(--ok); width: 1.5em; height: 1.5em; }
+.fold summary { cursor: pointer; list-style: none; }
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary h2 { display: inline; font-size: 1rem; }
+.fold summary::before { content: "\25B8  "; color: var(--muted); }
+.fold[open] summary::before { content: "\25BE  "; }
+.fold[open] summary { margin-bottom: .8rem; }
+.notes { margin: 0; padding-left: 1.2rem; display: grid; gap: .3rem; color: var(--muted); font-size: .9rem; }
+.params-panel { margin-bottom: .9rem; }
+.params-panel.is-trial { border-color: var(--near-fill); }
+.params-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 0 1rem; align-items: end; }
+.params-form input { width: 100%; }
+.params-note { grid-column: 1 / -1; display: flex; gap: .45rem; margin: 0 0 .8rem; color: var(--muted); }
+.params-note .i { color: var(--near); margin-top: .2rem; }
+.params-actions { margin-bottom: .85rem; }
+
+/* ใกล้หมดอายุ */
+.expiry-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .9rem; margin-bottom: .9rem; }
+.kpi-col { display: grid; gap: .9rem; }
+
+/* สิทธิ์ / เทียบยอด */
+.role { display: inline-block; padding: .05rem .6rem; border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-size: .82rem; font-weight: 700; }
+.role-admin { background: var(--over-bg); color: var(--over); }
+.kpi-row-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: .9rem 0; }
+.upload-form { display: flex; }
+.hint-legend { margin: 0 0 .8rem; padding-left: 0; list-style: none; display: grid; gap: .3rem; font-size: .9rem; }
+
+/* เข้าสู่ระบบ / ข้อผิดพลาด */
+body.plain { display: grid; place-items: center; min-height: 100vh; padding: 1rem; }
+.plain-card { width: min(420px, 100%); padding: 1.8rem; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.plain-brand { display: flex; align-items: center; gap: .8rem; margin-bottom: 1.4rem; }
+.plain-brand img { border-radius: 50%; }
+.plain-brand strong { display: block; font-size: 1.2rem; }
+.plain-brand small { display: block; color: var(--muted); }
+.plain-h1 { font-size: 1.3rem; }
+.login-form { margin-top: 1rem; }
+.login-form input { width: 100%; }
+.error-box { padding: 2rem 1rem; text-align: center; }
+.error-ic { width: 48px; height: 48px; color: var(--low); }
+.error-code { margin: .3rem 0; font-size: 2.2rem; font-weight: 700; }
+
+@media (max-width: 1100px) {
+  .expiry-top { grid-template-columns: minmax(0, 1fr); }
+  .kpi-col { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 860px) {
+  .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .stat-strip { grid-template-columns: 1fr 1fr; }
+  .kpi-row-4 { grid-template-columns: 1fr 1fr; }
+  .params-form { grid-template-columns: minmax(0, 1fr); }
+  .search { max-width: none; }
+  .toolbar select { flex: 1 1 40%; }
+  .table-panel .tablewrap { max-height: none; }
+  /* ตารางเป็นการ์ดบนมือถือ: ชื่อด้านบน ตัวเลขเรียงเป็นคู่ ป้าย–ค่า */
+  .grid:not(.compact) thead { display: none; }
+  .grid:not(.compact), .grid:not(.compact) tbody { display: block; }
+  .grid:not(.compact) tr { display: grid; grid-template-columns: 1fr 1fr; gap: .15rem .8rem; padding: .7rem .9rem; border-bottom: 1px solid var(--line); }
+  .grid:not(.compact) td { display: flex; justify-content: space-between; gap: .5rem; padding: .1rem 0; border: 0; text-align: right; }
+  .grid:not(.compact) td::before { content: attr(data-label); color: var(--muted); font-size: .8rem; text-align: left; }
+  .grid:not(.compact) td.c-name { grid-column: 1 / -1; display: block; text-align: left; min-width: 0; }
+  .grid:not(.compact) td.c-name::before { content: none; }
+  .grid:not(.compact) td.col-need { grid-column: 1 / -1; padding: .3rem .5rem; border-radius: 8px; background: var(--brand-soft); align-items: baseline; }
+  .grid:not(.compact) td.col-need .sub { display: inline; margin-left: .3rem; }
+  .kpi-col { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  .no-print, .toolbar, .params-panel, .checks, .data-time, .stat-strip, .alert { display: none !important; }
+  .print-only { display: block; }
+  .print-title { margin: 0 0 .6rem; font-weight: 700; }
+  .panel { box-shadow: none; border: 1px solid #ccc; }
+  .grid th { position: static; }
+  .grid tr { break-inside: avoid; }
+  .page-head { margin-bottom: .4rem; }
+}
+
+.grid-2 > .panel, .grid-3 > .panel, .kpi-col > .kpi { margin-top: 0; }
+.more-list { display: grid; gap: .15rem; padding: .5rem; }
+.more-user { display: grid; gap: .7rem; }

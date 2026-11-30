@@ -95,7 +95,7 @@ class Permissions:
         if not login:
             raise RoleError('ต้องเลือกผู้ใช้')
         if login in self.env_admins():
-            raise RoleError('ผู้ดูแลที่กำหนดใน .env เปลี่ยนผ่านหน้าเว็บไม่ได้')
+            raise RoleError('ผู้ดูแลที่ผู้ดูแลเซิร์ฟเวอร์กำหนดไว้ เปลี่ยนผ่านหน้าเว็บไม่ได้')
         try:
             rows = self.hosxp.fetch(OFFICER_ONE_SQL, {'login': login})
         except HosxpError:
@@ -124,7 +124,7 @@ class Permissions:
     def revoke(self, login, by):
         login = (login or '').strip()
         if login in self.env_admins():
-            raise RoleError('ผู้ดูแลที่กำหนดใน .env ถอนผ่านหน้าเว็บไม่ได้')
+            raise RoleError('ผู้ดูแลที่ผู้ดูแลเซิร์ฟเวอร์กำหนดไว้ ถอนผ่านหน้าเว็บไม่ได้')
         now = self._clock()
         conn = appdb.connect(self.settings.app_db_path)
         try:

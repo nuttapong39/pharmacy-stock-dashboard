@@ -32,27 +32,24 @@ def _month_label(year, month):
 
 
 def expiry_by_month(rows, today, months=6):
-    """lot ใกล้หมดอายุ (sql/05) → แท่ง: หมดแล้ว + รายเดือน months เดือนถัดจากเดือนนี้ (มูลค่ารวม) · None = ดึงไม่ได้"""
+    """lot ใกล้หมดอายุ (sql/05) → แท่ง: หมดแล้ว + รายเดือน months เดือนเริ่มจากเดือนนี้ (มูลค่ารวม) · None = ดึงไม่ได้
+
+    sql/05 ตัดที่วันนี้ + months เดือน จึงครอบคลุมเดือนนี้ถึงเดือนที่ months−1 เต็มเดือน
+    """
     if rows is None:
         return None
-    buckets = [{'label': 'หมดแล้ว', 'value': Decimal(0), 'expired': True}]
-    keys = []
-    y, m = today.year, today.month
+    keys, y, m = [], today.year, today.month
     for _ in range(months):
-        m += 1
-        if m > 12:
-            y, m = y + 1, 1
         keys.append((y, m))
-        buckets.append({'label': _month_label(y, m), 'value': Decimal(0), 'expired': False})
-    current = (today.year, today.month)
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    buckets = [{'label': 'หมดแล้ว', 'value': Decimal(0), 'expired': True}]
+    buckets += [{'label': _month_label(y, m), 'value': Decimal(0), 'expired': False} for y, m in keys]
     for r in rows:
         exp, value = r.get('วันหมดอายุ'), Decimal(r.get('มูลค่า') or 0)
         if not isinstance(exp, date):
             continue
         if (r.get('เหลือ (วัน)') or 0) < 0:
             buckets[0]['value'] += value
-        elif (exp.year, exp.month) == current:     # หมดอายุภายในเดือนนี้ — นับรวมกับเดือนหน้า (ยังไม่หมด แต่ด่วนที่สุด)
-            buckets[1]['value'] += value
         elif (exp.year, exp.month) in keys:
             buckets[1 + keys.index((exp.year, exp.month))]['value'] += value
     top = max((b['value'] for b in buckets), default=0)

@@ -1,0 +1,115 @@
+{# เนื้อหาหน้ารายการทั้งหมด: ชิปสถานะ + ตาราง 2 ชุดคอลัมน์ (วางแผนเบิก / แบบหน้าจอ HOSxP) + สรุปตามชนิด/ABC #}
+{% from '_icons.html' import icon %}
+{% from '_ui.html' import open_item %}
+{% if error %}
+  <div class="alert alert-bad" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
+{% else %}
+  {% if stale %}<div class="alert alert-warn" role="status">{{ icon('alert') }}<span>ติดต่อ HOSxP ไม่ได้ในขณะนี้ — กำลังแสดงข้อมูลล่าสุดที่มี (ณ {{ fetched_at|thdatetime }})</span></div>{% endif %}
+  <p class="data-time">{{ icon('clock') }}ข้อมูล ณ <b>{{ fetched_at|thdatetime }}</b> · ยอดใช้จาก {{ days|num }} วันล่าสุด</p>
+
+  <div class="chips view-plan" role="group" aria-label="กรองตามสถานะ">
+    <button type="button" class="chip is-active" data-filter-status="">ทั้งหมด <b>{{ summary.total_items|num }}</b></button>
+    {% for b in summary.by_status %}
+    <button type="button" class="chip st-{{ b.cls }}" data-filter-status="{{ b.status }}" title="{{ status_help[b.status] }}"><i class="dot st-{{ b.cls }}"></i>{{ b.status }} <b>{{ b.count|num }}</b></button>
+    {% endfor %}
+  </div>
+
+  <div class="panel table-panel view-plan">
+    <div class="tablewrap">
+      <table class="grid sortable" id="plan-table">
+        <thead><tr>
+          <th data-sort="text">ชื่อรายการ</th>{% if multi_dept %}<th data-sort="text">คลังย่อย</th>{% endif %}<th data-sort="num">สถานะ</th>
+          <th class="r" data-sort="num">คงเหลือ</th><th class="r" data-sort="num">ค้างเบิก</th>
+          <th class="r" data-sort="num">ใช้/สัปดาห์</th><th class="r" data-sort="num">พอใช้ (สัปดาห์)</th>
+          <th class="r" data-sort="num">ควรเบิกเพิ่ม</th><th class="r" data-sort="num">มูลค่าเบิก</th>
+          <th class="r" data-sort="num">คลังหลักมี</th><th class="r" data-sort="num">มูลค่าคงคลัง</th><th data-sort="text">ABC</th>
+          {% if params.show_minmax %}<th class="r" data-sort="num">Min</th><th class="r" data-sort="num">Max</th><th class="r" data-sort="num">ควรเบิกเพิ่ม (Min/Max)</th>{% endif %}
+        </tr></thead>
+        <tbody>
+        {% for r in plan_rows %}
+          {% set cls = status_class[r['สถานะ']] %}
+          <tr data-name="{{ r['ชื่อรายการ']|lower }}" data-status="{{ r['สถานะ'] }}" data-type="{{ r['ชนิด'] or '' }}" data-abc="{{ r['กลุ่ม ABC'] or '' }}"{{ open_item(r, row=True) }}>
+            <td class="c-name" data-label="ชื่อรายการ" data-v="{{ r['ชื่อรายการ']|lower }}"><span class="nm">{{ r['ชื่อรายการ'] }}</span>
+              <small class="sub">{{ r['หน่วย'] }}{% if r['ชนิด'] %} · {{ r['ชนิด'] }}{% endif %}{% if r['หมายเหตุ'] %} · {{ r['หมายเหตุ'] }}{% endif %}</small></td>
+            {% if multi_dept %}<td class="muted" data-label="คลังย่อย" data-v="{{ r['คลังย่อย'] or '' }}">{{ r['คลังย่อย'] }}</td>{% endif %}
+            <td data-label="สถานะ" data-v="{{ status_order.index(r['สถานะ']) }}"><span class="badge st-{{ cls }}" title="{{ status_help[r['สถานะ']] }}">{{ r['สถานะ'] }}</span></td>
+            <td class="r" data-label="คงเหลือ" data-v="{{ r['ยอดคงเหลือ'] }}">{{ r['ยอดคงเหลือ']|num }}</td>
+            <td class="r" data-label="ค้างเบิก" data-v="{{ r['ยอดค้างเบิก'] }}">{{ r['ยอดค้างเบิก']|num }}</td>
+            <td class="r" data-label="ใช้/สัปดาห์" data-v="{{ r['ใช้เฉลี่ย/สัปดาห์'] }}">{{ r['ใช้เฉลี่ย/สัปดาห์']|num(1) }}</td>
+            <td class="r" data-label="พอใช้ (สัปดาห์)" data-v="{{ r['พอใช้ (สัปดาห์)'] if r['พอใช้ (สัปดาห์)'] is not none else '' }}">{{ r['พอใช้ (สัปดาห์)']|num(1) }}</td>
+            <td class="r col-need" data-label="ควรเบิกเพิ่ม" data-v="{{ r['ควรเบิกเพิ่ม'] }}"><b>{{ r['ควรเบิกเพิ่ม']|num }}</b></td>
+            <td class="r" data-label="มูลค่าเบิก" data-v="{{ r['มูลค่าเบิก'] }}">{{ r['มูลค่าเบิก']|num }}</td>
+            <td class="r{% if r['_main_short'] %} is-short{% endif %}" data-label="คลังหลักมี" data-v="{{ r['คลังหลักมี'] if r['คลังหลักมี'] is not none else '' }}">{{ r['คลังหลักมี']|num if r['คลังหลักมี'] is not none else '–' }}</td>
+            <td class="r" data-label="มูลค่าคงคลัง" data-v="{{ r['มูลค่าคงคลัง'] }}">{{ r['มูลค่าคงคลัง']|num }}</td>
+            <td data-label="ABC" data-v="{{ r['กลุ่ม ABC'] or '' }}">{% if r['กลุ่ม ABC'] %}<span class="abc abc-{{ r['กลุ่ม ABC'] }}">{{ r['กลุ่ม ABC'] }}</span>{% else %}–{% endif %}</td>
+            {% if params.show_minmax %}
+            <td class="r" data-label="Min" data-v="{{ r['Min stock'] }}">{{ r['Min stock']|num(1) }}</td>
+            <td class="r" data-label="Max" data-v="{{ r['Max stock'] }}">{{ r['Max stock']|num(1) }}</td>
+            <td class="r" data-label="ควรเบิกเพิ่ม (Min/Max)" data-v="{{ r['ควรเบิกเพิ่ม (Min/Max)'] }}">{{ r['ควรเบิกเพิ่ม (Min/Max)']|num }}</td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="panel table-panel view-hosxp">
+    <div class="tablewrap">
+      <table class="grid sortable" id="stock-table">
+        <thead><tr>
+          <th data-sort="text">ชื่อรายการ</th>{% if multi_dept %}<th data-sort="text">คลังย่อย</th>{% endif %}
+          <th class="r" data-sort="num">ยอดรับ</th><th class="r" data-sort="num">ยอดคงเหลือ</th>
+          <th class="r" data-sort="num">มูลค่า</th><th class="r" data-sort="num">ค้างเบิก</th><th class="r" data-sort="num">ใช้ได้อีก (เดือน)</th>
+          <th class="r" data-sort="num">Max</th><th class="r" data-sort="num">Min</th><th class="r" data-sort="num">ใช้ {{ days }} วัน</th><th class="r" data-sort="num">เฉลี่ย/เดือน</th>
+        </tr></thead>
+        <tbody>
+        {% for r in stock_rows %}
+          <tr data-name="{{ r['ชื่อรายการ']|lower }}" data-status="" data-type="{{ r['ชนิด'] or '' }}" data-abc=""{{ open_item(r, row=True) }}>
+            <td class="c-name" data-label="ชื่อรายการ" data-v="{{ r['ชื่อรายการ']|lower }}"><span class="nm">{{ r['ชื่อรายการ'] }}</span>
+              <small class="sub">{{ r['หน่วย'] }}{% if r['ชนิด'] %} · {{ r['ชนิด'] }}{% endif %}</small></td>
+            {% if multi_dept %}<td class="muted" data-label="คลังย่อย" data-v="{{ r['คลังย่อย'] or '' }}">{{ r['คลังย่อย'] }}</td>{% endif %}
+            <td class="r" data-label="ยอดรับ" data-v="{{ r['ยอดรับ'] }}">{{ r['ยอดรับ']|num }}</td>
+            <td class="r" data-label="ยอดคงเหลือ" data-v="{{ r['ยอดคงเหลือ'] }}"><b>{{ r['ยอดคงเหลือ']|num }}</b></td>
+            <td class="r" data-label="มูลค่า" data-v="{{ r['มูลค่า'] }}">{{ r['มูลค่า']|num(2) }}</td>
+            <td class="r" data-label="ค้างเบิก" data-v="{{ r['ยอดค้างเบิก'] }}">{{ r['ยอดค้างเบิก']|num }}</td>
+            <td class="r" data-label="ใช้ได้อีก (เดือน)" data-v="{{ r['ใช้ได้อีก (เดือน)'] if r['ใช้ได้อีก (เดือน)'] is not none else '' }}">{{ r['ใช้ได้อีก (เดือน)']|num(2) }}</td>
+            <td class="r" data-label="Max" data-v="{{ r['Max'] }}">{{ r['Max']|num(1) }}</td>
+            <td class="r" data-label="Min" data-v="{{ r['Min'] }}">{{ r['Min']|num(1) }}</td>
+            <td class="r" data-label="ใช้ {{ days }} วัน" data-v="{{ r['อัตราการใช้ (90 วัน)'] }}">{{ r['อัตราการใช้ (90 วัน)']|num }}</td>
+            <td class="r" data-label="เฉลี่ย/เดือน" data-v="{{ r['เฉลี่ยต่อเดือน'] }}">{{ r['เฉลี่ยต่อเดือน']|num(2) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <details class="panel fold">
+    <summary><h2>สรุปตามชนิดและกลุ่ม ABC · วิธีคำนวณ</h2></summary>
+    <div class="grid-2">
+      <div>
+        <h3 class="sub-title">สรุปตามชนิด</h3>
+        <table class="grid compact">
+          <thead><tr><th>ชนิด</th><th class="r">รายการ</th><th class="r">ต้องเบิก</th><th class="r">มูลค่าคงคลัง (บาท)</th><th class="r">มูลค่าเบิก (บาท)</th></tr></thead>
+          <tbody>{% for t in summary.by_type %}<tr><td>{{ t.type }}</td><td class="r">{{ t.count|num }}</td><td class="r">{{ t.need_items|num }}</td><td class="r">{{ t.stock_value|num }}</td><td class="r">{{ t.need_value|num }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      <div>
+        <h3 class="sub-title">กลุ่ม ABC <span class="muted">ตามมูลค่าการใช้/เดือน</span></h3>
+        <table class="grid compact">
+          <thead><tr><th>กลุ่ม</th><th class="r">รายการ</th><th class="r">มูลค่าการใช้/เดือน (บาท)</th><th class="r">ต้องเบิก</th></tr></thead>
+          <tbody>{% for g in summary.by_abc %}<tr><td><span class="abc abc-{{ g.abc }}">{{ g.abc }}</span></td><td class="r">{{ g.count|num }}</td><td class="r">{{ g.use_value|num }}</td><td class="r">{{ g.need_items|num }}</td></tr>{% endfor %}</tbody>
+        </table>
+        <p class="muted small">A = รายการที่รวมกันได้ราว 80% แรกของมูลค่าการใช้ ควรทบทวนทุกรอบ · B = ถึง 95% · C = ที่เหลือ</p>
+      </div>
+    </div>
+    <h3 class="sub-title">วิธีคำนวณ</h3>
+    <ul class="notes">
+      <li><b>วิกฤต</b> = พอใช้ไม่ถึง 1 สัปดาห์ · <b>ควรเบิก</b> = คงเหลือต่ำกว่าเป้าหมายคงคลัง · <b>เกินคลัง</b> = พอใช้เกิน {{ params.overstock_weeks|plain }} สัปดาห์ · <b>ไม่มีการใช้</b> = ไม่มียอดจ่าย</li>
+      <li>ใช้/สัปดาห์ = ยอดใช้ ÷ จำนวนวันที่มีข้อมูล ({{ days }} วัน) × 7 · เป้าหมายคงคลัง = ใช้/สัปดาห์ × (รอบการเบิก + สัปดาห์สำรอง)</li>
+      <li>ควรเบิกเพิ่ม = เป้าหมาย − คงเหลือ − ค้างเบิก (ไม่ต่ำกว่า 0 ปัดขึ้น และปัดเป็นหน่วยบรรจุเมื่อทราบ) · ค้างเบิกไม่นับใน "พอใช้" เพราะของยังไม่มาถึง</li>
+      <li>ยาฉุกเฉิน/ยาต้านพิษ (เช่น เซรุ่ม Adrenaline) อาจแสดงเป็นเกินคลังหรือไม่มีการใช้ ควรพิจารณาแยก</li>
+    </ul>
+  </details>
+{% endif %}

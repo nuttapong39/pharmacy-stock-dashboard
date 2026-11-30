@@ -1,0 +1,37 @@
+{% extends 'layout.html' %}
+{% block title %}ต้องเบิกรอบนี้ · Dashboard คลังยา{% endblock %}
+{% block heading %}ต้องเบิกรอบนี้{% endblock %}
+{% block subheading %}รายการที่ต้องทำใบเบิก เรียงจากเร่งด่วนที่สุด · กดรายการเพื่อดูที่มาของตัวเลข{% endblock %}
+{% block actions %}
+  <button type="button" class="btn btn-ghost{% if is_trial %} is-on{% endif %}" data-toggle="#params-panel" aria-controls="params-panel"
+          aria-expanded="{{ 'true' if is_trial or param_errors else 'false' }}">{{ icon('cog') }}<span>ปรับรอบเบิก</span></button>
+  <button type="button" class="btn btn-ghost" data-print>{{ icon('plan') }}<span>พิมพ์</span></button>
+  <a class="btn btn-primary" id="export-link" href="{{ url_for('export_plan', **request.args) }}">{{ icon('download') }}<span>ส่งออก Excel</span></a>
+{% endblock %}
+{% block content %}
+{# ค่าทดลอง: แก้แล้วคำนวณใหม่ทันที ไม่บันทึก ไม่กระทบคนอื่น (ค่ามาตรฐานของทุกคนอยู่ในหน้าตั้งค่า) #}
+<section class="panel params-panel{% if is_trial %} is-trial{% endif %}" id="params-panel"{% if not (is_trial or param_errors) %} hidden{% endif %}>
+  <form id="plan-params" class="params-form" autocomplete="off" action="{{ url_for('need_page') }}" method="get"
+        hx-get="{{ url_for('partial_page', name='need') }}" hx-target="#need-body" hx-swap="innerHTML" hx-trigger="input delay:400ms, submit"
+        data-export="{{ url_for('export_plan') }}">
+    <p class="params-note">{{ icon('alert') }}<span>ลองปรับตัวเลขเพื่อดูว่าจะต้องเบิกเท่าไร — <b>ไม่บันทึก</b> และไม่กระทบคนอื่น
+      · ค่ามาตรฐานของทุกคนตั้งได้ที่ <a href="{{ url_for('settings_page') }}">ตั้งค่า</a></span></p>
+    <label class="field"><span>เบิกทุกกี่สัปดาห์</span>
+      <input type="number" name="cycle" inputmode="decimal" min="0.5" max="8" step="0.5" required
+             value="{{ params.cycle_weeks|plain }}" data-default="{{ standard.cycle_weeks|plain }}">
+      <small>ค่ามาตรฐาน {{ standard.cycle_weeks|plain }}</small></label>
+    <label class="field"><span>สำรองเผื่อกี่สัปดาห์</span>
+      <input type="number" name="reserve" inputmode="decimal" min="0" max="8" step="0.5" required
+             value="{{ params.reserve_weeks|plain }}" data-default="{{ standard.reserve_weeks|plain }}">
+      <small>ค่ามาตรฐาน {{ standard.reserve_weeks|plain }}</small></label>
+    <label class="field"><span>เกินคลังเมื่อพอใช้เกิน (สัปดาห์)</span>
+      <input type="number" name="overstock" inputmode="decimal" min="1" max="52" step="1" required
+             value="{{ params.overstock_weeks|plain }}" data-default="{{ standard.overstock_weeks|plain }}">
+      <small>ค่ามาตรฐาน {{ standard.overstock_weeks|plain }}</small></label>
+    <div class="params-actions"><button type="button" class="btn btn-ghost btn-sm" data-reset-params>กลับค่ามาตรฐาน</button></div>
+  </form>
+</section>
+<div id="need-body" hx-get="{{ url_for('partial_page', name='need', bg=1) }}" hx-include="#plan-params" hx-trigger="every 300s" hx-swap="innerHTML">
+{% include '_need.html' %}
+</div>
+{% endblock %}

@@ -1,0 +1,86 @@
+{# เนื้อหาหน้าต้องเบิก — รีเฟรชทุก 5 นาที และทุกครั้งที่ปรับค่าทดลอง (#plan-params) #}
+{% from '_icons.html' import icon %}
+{% from '_ui.html' import open_item %}
+{% for e in param_errors %}<div class="alert alert-bad" role="alert">{{ icon('alert') }}<span>{{ e }} — ใช้ค่ามาตรฐานแทน</span></div>{% endfor %}
+{% for w in param_warnings %}<div class="alert alert-warn" role="status">{{ icon('alert') }}<span>{{ w }}</span></div>{% endfor %}
+{% if error %}
+  <div class="alert alert-bad" role="alert">{{ icon('alert') }}<span>{{ error }}</span></div>
+{% else %}
+  {% if stale %}<div class="alert alert-warn" role="status">{{ icon('alert') }}<span>ติดต่อ HOSxP ไม่ได้ในขณะนี้ — กำลังแสดงข้อมูลล่าสุดที่มี (ณ {{ fetched_at|thdatetime }})</span></div>{% endif %}
+  <p class="data-time">{{ icon('clock') }}ข้อมูล ณ <b>{{ fetched_at|thdatetime }}</b> · ใช้ยอดจ่าย {{ days|num }} วันล่าสุด
+    · เบิกทุก {{ params.cycle_weeks|plain }} สัปดาห์ สำรอง {{ params.reserve_weeks|plain }} สัปดาห์
+    {% if is_trial %}<b class="trial-flag">ค่าทดลอง</b>{% endif %}</p>
+  <p class="print-only print-title">ใบรายการต้องเบิก · {{ department_label }} · ข้อมูล ณ {{ fetched_at|thdatetime }}
+    · เบิกทุก {{ params.cycle_weeks|plain }} สัปดาห์ สำรอง {{ params.reserve_weeks|plain }} สัปดาห์{% if is_trial %} (ค่าทดลอง){% endif %}</p>
+
+  <section class="stat-strip" aria-label="สรุป">
+    <div class="stat"><span>ต้องเบิก</span><b>{{ summary.need_items|num }}</b><small>รายการ</small></div>
+    <div class="stat"><span>มูลค่าประมาณ</span><b>{{ summary.need_value|num }}</b><small>บาท</small></div>
+    <a class="stat{% if summary.critical_items %} is-bad{% endif %}" href="#urgent"><span>ต้องเบิกด่วน</span><b>{{ summary.critical_items|num }}</b><small>รายการ</small></a>
+    <a class="stat{% if summary.main_short_rows %} is-warn{% endif %}" href="#main-short"><span>คลังหลักมีไม่พอ</span><b>{{ summary.main_short_rows|length|num }}</b><small>รายการ</small></a>
+  </section>
+  {% include '_checks.html' %}
+
+  {% if summary.need_list %}
+  <div class="toolbar no-print">
+    <label class="search">{{ icon('search') }}<input type="search" data-filter-rows="#need-groups" placeholder="ค้นหาชื่อรายการ" aria-label="ค้นหาชื่อรายการ"></label>
+    <span class="muted" data-filter-count></span>
+  </div>
+  <div id="need-groups">
+  {% set urgent = summary.need_list|selectattr('สถานะ', 'in', ['หมด', 'วิกฤต'])|list %}
+  {% for s in status_order %}
+    {% set members = summary.need_list|selectattr('สถานะ', 'equalto', s)|list %}
+    {% if members %}
+    {% set cls = status_class[s] %}
+    <section class="panel need-group st-{{ cls }}"{% if urgent and s == urgent[0]['สถานะ'] %} id="urgent"{% endif %}>
+      <header class="group-head"><span class="badge st-{{ cls }}">{{ icon('st-' ~ cls) }}{{ s }}</span>
+        <b>{{ members|length }} รายการ</b><span class="muted">{{ status_help[s] }}</span></header>
+      <table class="grid need-table">
+        <thead><tr>
+          <th>ชื่อรายการ</th>{% if multi_dept %}<th>คลังย่อย</th>{% endif %}
+          <th class="r">คงเหลือ</th><th class="r">ค้างเบิก</th><th class="r">พอใช้ (สัปดาห์)</th>
+          <th class="r col-need">ควรเบิกเพิ่ม</th><th class="r">คลังหลักมี</th><th class="r">มูลค่าเบิก (บาท)</th>
+        </tr></thead>
+        <tbody>
+        {% for r in members %}
+          {% set notes = (r['หมายเหตุ'] or '').split(' | ')|reject('equalto', '')|list %}
+          <tr data-name="{{ r['ชื่อรายการ']|lower }}"{{ open_item(r, row=True) }}>
+            <td class="c-name" data-label="ชื่อรายการ"><span class="nm">{{ r['ชื่อรายการ'] }}</span>
+              {% if notes %}<span class="tags">{% for n in notes %}<span class="tag{% if n.startswith(('ยอดติดลบ', 'ไม่มี lot', 'มีของหมดอายุ', 'คลังหลักมีไม่พอ', 'ไม่ทราบราคา')) %} tag-warn{% endif %}" title="{{ n }}">{{ n.split(' (')[0] }}</span>{% endfor %}</span>{% endif %}</td>
+            {% if multi_dept %}<td class="muted" data-label="คลังย่อย">{{ r['คลังย่อย'] }}</td>{% endif %}
+            <td class="r" data-label="คงเหลือ">{{ r['ยอดคงเหลือ']|num }}</td>
+            <td class="r" data-label="ค้างเบิก">{{ r['ยอดค้างเบิก']|num }}</td>
+            <td class="r" data-label="พอใช้ (สัปดาห์)">{{ r['พอใช้ (สัปดาห์)']|num(1) }}</td>
+            <td class="r col-need" data-label="ควรเบิกเพิ่ม"><b>{{ r['ควรเบิกเพิ่ม']|num }}</b> <span class="unit">{{ r['หน่วย'] }}</span>
+              {% if r['หน่วยบรรจุ'] %}<small class="sub">ปัดตามบรรจุ {{ r['หน่วยบรรจุ'] }}</small>{% endif %}</td>
+            <td class="r{% if r['_main_short'] %} is-short{% endif %}" data-label="คลังหลักมี">{{ r['คลังหลักมี']|num if r['คลังหลักมี'] is not none else '–' }}</td>
+            <td class="r" data-label="มูลค่าเบิก (บาท)">{{ r['มูลค่าเบิก']|num if r['ราคา/หน่วย'] is not none else '–' }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    {% endif %}
+  {% endfor %}
+  </div>
+  {% else %}
+  <div class="panel empty-panel">{{ icon('st-ok') }}<span>ไม่มีรายการที่ต้องเบิกรอบนี้ — ทุกรายการมีของพอถึงรอบเบิกถัดไป</span></div>
+  {% endif %}
+
+  {% if summary.main_short_rows %}
+  <section class="panel no-print" id="main-short">
+    <header class="panel-head"><h2>{{ icon('stock') }}คลังหลักมีไม่พอ</h2><span class="muted">เบิกไปจะได้ไม่ครบ — แจ้งคลังหลักหรือหาแหล่งอื่น</span></header>
+    <table class="grid">
+      <thead><tr><th>ชื่อรายการ</th><th>คลังหลัก</th><th class="r">ควรเบิกเพิ่ม</th><th class="r">คลังหลักมี</th></tr></thead>
+      <tbody>
+      {% for r in summary.main_short_rows %}
+        <tr{{ open_item(r, row=True) }}><td class="c-name" data-label="ชื่อรายการ"><span class="nm">{{ r['ชื่อรายการ'] }}</span></td>
+          <td data-label="คลังหลัก">{{ r['_main_name'] or 'คลังหลัก' }}</td>
+          <td class="r" data-label="ควรเบิกเพิ่ม"><b>{{ r['ควรเบิกเพิ่ม']|num }}</b> {{ r['หน่วย'] }}</td>
+          <td class="r is-short" data-label="คลังหลักมี">{{ r['คลังหลักมี']|num }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+{% endif %}

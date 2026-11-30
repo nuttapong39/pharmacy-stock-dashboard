@@ -1,0 +1,23 @@
+{% extends 'layout.html' %}
+{% block title %}รายการทั้งหมด · Dashboard คลังยา{% endblock %}
+{% block heading %}รายการทั้งหมด{% endblock %}
+{% block subheading %}ทุกรายการในคลัง ค้นหา กรอง และเรียงได้ · กดรายการเพื่อดูรายละเอียด{% endblock %}
+{% block actions %}
+  <a class="btn btn-ghost" href="{{ url_for('export_plan') }}">{{ icon('download') }}<span>ส่งออก Excel</span></a>
+{% endblock %}
+{% block content %}
+{# ตัวกรองอยู่นอกส่วนที่รีเฟรช — ค่าที่เลือกไว้ไม่หายเมื่อข้อมูลรีเฟรช (ui.js กรองใหม่หลัง swap) #}
+<div class="toolbar" id="item-filters">
+  <label class="search">{{ icon('search') }}<input type="search" id="f-q" placeholder="ค้นหาชื่อรายการ" aria-label="ค้นหาชื่อรายการ"></label>
+  <select id="f-type" aria-label="กรองชนิด"><option value="">ทุกชนิด</option></select>
+  <select id="f-abc" aria-label="กรองกลุ่ม ABC"><option value="">ทุกกลุ่ม ABC</option></select>
+  <div class="seg" role="group" aria-label="ชุดคอลัมน์">
+    <button type="button" class="seg-btn is-active" data-view="plan" aria-pressed="true">วางแผนเบิก</button>
+    <button type="button" class="seg-btn" data-view="hosxp" aria-pressed="false">แบบหน้าจอ HOSxP</button>
+  </div>
+  <span class="muted" id="f-count"></span>
+</div>
+<div id="items-body" data-view="plan" hx-get="{{ url_for('partial_page', name='items', bg=1) }}" hx-trigger="every 300s" hx-swap="innerHTML">
+{% include '_items.html' %}
+</div>
+{% endblock %}

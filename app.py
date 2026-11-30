@@ -152,58 +152,78 @@ def create_app(settings=None, hosxp=None, queries=None):
             'multi_dept': len({r.get(planning.F_DEPT) for r in facts.rows}) > 1,
         }
 
+    def expiry_chart():
+        """แท่งมูลค่าที่จะหมดอายุ 6 เดือนข้างหน้า (ภาพรวม + หน้าใกล้หมดอายุ) — ใช้ query เดียวกันผ่านแคช"""
+        return overview.expiry_by_month(optional(lambda: data.expiry(6)), date.today())
+
     def overview_context():
         """หน้าภาพรวม = ข้อมูลเดียวกับหน้าต้องเบิก + กราฟ (วงสถานะ, มูลค่าเบิกสูงสุด, มูลค่าที่จะหมดอายุรายเดือน)"""
         ctx = live_context()
         if ctx.get('error'):
-            return {**ctx, 'page': 'overview'}
+            return ctx
         summary = ctx['summary']
-        six = optional(lambda: data.expiry(6))
         top = summary['top_value'][:10]
         ctx['charts'] = {
             'donut': overview.donut([(b['status'], b['count'], b['cls']) for b in summary['by_status']]),
             'top_need': [dict(b, row=r) for b, r in zip(
                 bar_rows([(r[planning.C_NAME], r[planning.C_NEED_VALUE], planning.STATUS_CLASS[r[planning.C_STATUS]],
                            fmt_num(r[planning.C_NEED_VALUE])) for r in top]), top)],
-            'expiry_months': overview.expiry_by_month(six, date.today()),
+            'expiry_months': expiry_chart(),
         }
-        return {**ctx, 'page': 'overview'}
+        return ctx
+
+    def expiry_context():
+        ctx = live_context()
+        if not ctx.get('error'):
+            ctx['charts'] = {'expiry_months': expiry_chart()}
+        return ctx
+
+    # หน้า → (เทมเพลตเต็ม, เนื้อหาที่รีเฟรชได้, ข้อมูล) · ทุกหน้ารีเฟรชตัวเองทุก 5 นาทีผ่าน /partials/<หน้า>
+    PAGES = {
+        'overview': ('overview.html', '_overview.html', overview_context),
+        'need': ('need.html', '_need.html', live_context),
+        'items': ('items.html', '_items.html', live_context),
+        'expiry': ('expiry.html', '_expiry.html', expiry_context),
+    }
 
     @app.context_processor
     def _nav_counts():
-        """ตัวเลขบนเมนู (ต้องเบิก / หมดอายุแล้ว) — จากแคชเท่านั้น ไม่ถาม HOSxP เพิ่มเพื่อวาดเมนู"""
+        """ตัวเลขบนเมนู (ต้องเบิก / หมดอายุแล้ว) — จากข้อมูลของหน้าที่เปิดอยู่ ไม่ถาม HOSxP เพิ่มเพื่อวาดเมนู"""
         return {'nav_counts': g.get('nav_counts')}
 
-    def remember_counts(ctx):
+    def render_page(name):
+        full, _, load = PAGES[name]
+        ctx = load()
         if not ctx.get('error'):
             g.nav_counts = {'need': ctx['summary']['need_items'],
                             'expired': len(ctx['expiry']['expired']) if ctx.get('expiry') else 0}
-        return ctx
+        return render_template(full, page=name, **ctx)
 
     @app.get('/')
     def dashboard():
-        return render_template('overview.html', **remember_counts(overview_context()))
+        return render_page('overview')
 
-    @app.get('/partials/overview')
-    def partial_overview():
-        return render_template('_overview.html', **overview_context())
-
-    # ── หน้าเดิม (แท็บ) — ใช้ชั่วคราวระหว่างย้ายไปหน้าใหม่ทีละหน้า ──
     @app.get('/need')
     def need_page():
-        return render_template('dashboard.html', **live_context())
+        return render_page('need')
 
     @app.get('/items')
     def items_page():
-        return render_template('dashboard.html', **live_context())
+        return render_page('items')
 
     @app.get('/expiry')
     def expiry_page():
-        return render_template('dashboard.html', **live_context())
+        return render_page('expiry')
 
-    @app.get('/partials/live')
-    def partial_live():
-        return render_template('_live.html', oob=True, **live_context())      # + บล็อกเด่นด้านบนแบบ out-of-band
+    @app.get('/more')
+    def more_page():
+        """มือถือ: เมนูที่ไม่อยู่ในแถบล่าง (ตามสิทธิ์) + ออกจากระบบ"""
+        return render_template('more.html', page='more')
+
+    @app.get('/partials/<any(overview, need, items, expiry):name>')
+    def partial_page(name):
+        _, part, load = PAGES[name]
+        return render_template(part, page=name, **load())
 
     @app.get('/export/plan.xlsx')
     def export_plan():
@@ -234,7 +254,7 @@ def create_app(settings=None, hosxp=None, queries=None):
         return None, facts
 
     def planned_row(dept, item, params):
-        """เหมือน find_planned_row แต่ตอบ 503/404 — ใช้กับส่วนหัว modal (static/app.js แสดงข้อความแทน)"""
+        """เหมือน find_planned_row แต่ตอบ 503/404 — ใช้กับส่วนหัว modal (static/ui.js แสดงข้อความแทน)"""
         try:
             row, facts = find_planned_row(dept, item, params)
         except HosxpError:
@@ -281,7 +301,7 @@ def create_app(settings=None, hosxp=None, queries=None):
         return {'params': params, 'errors': errors or [], 'saved': saved, 'warnings': planning.check_params(params),
                 'last_update': plan_settings.last_update(), 'history': plan_settings.history(),
                 'defaults_env': plan_settings.defaults(), 'fields': appsettings.LABELS,
-                'tools': plan_settings.tools(), 'on_off_keys': appsettings.ON_OFF_KEYS}
+                'tools': plan_settings.tools(), 'on_off_keys': appsettings.ON_OFF_KEYS, 'page': 'settings'}
 
     @app.get('/settings')
     def settings_page():
@@ -305,7 +325,7 @@ def create_app(settings=None, hosxp=None, queries=None):
             abort(404)
 
     def render_compare(error=None, status=200, **report):
-        return render_template('compare.html', error=error, hint_help=compare_export.HINT_HELP,
+        return render_template('compare.html', page='compare', error=error, hint_help=compare_export.HINT_HELP,
                                pass_pct=compare_export.PASS_PCT, **report), status
 
     @app.get('/compare')
@@ -336,7 +356,7 @@ def create_app(settings=None, hosxp=None, queries=None):
 
     def permissions_context(query='', message=None, error=None):
         return {'roles': perms.list_roles(), 'history': perms.history(), 'role_labels': perm_mod.ROLE_LABELS,
-                'query': query, 'found': _search(query), 'message': message, 'error': error}
+                'query': query, 'found': _search(query), 'message': message, 'error': error, 'page': 'permissions'}
 
     def _search(query):
         try:

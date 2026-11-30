@@ -1,0 +1,17 @@
+{% extends 'layout.html' %}
+{# มือถือ: เมนูที่ไม่อยู่ในแถบล่าง (เทียบยอด / ตั้งค่า / สิทธิ์ผู้ใช้ ตามสิทธิ์) + ผู้ใช้และออกจากระบบ #}
+{% block title %}เมนูอื่น · Dashboard คลังยา{% endblock %}
+{% block heading %}เมนูอื่น{% endblock %}
+{% block content %}
+<nav class="panel more-list" aria-label="เมนูอื่น">
+  {% for key, label, ic, href, show in nav[4:] if show %}
+  <a class="side-link" href="{{ href }}">{{ icon(ic) }}<span>{{ label }}</span></a>
+  {% else %}
+  <p class="empty-line">ไม่มีเมนูเพิ่มเติมสำหรับบัญชีนี้</p>
+  {% endfor %}
+</nav>
+<section class="panel more-user">
+  <span class="side-user-name">{{ icon('user') }}<span>{{ user_name }}</span></span>
+  <form method="post" action="{{ url_for('logout') }}"><button type="submit" class="btn btn-ghost btn-block">{{ icon('logout') }}<span>ออกจากระบบ</span></button></form>
+</section>
+{% endblock %}

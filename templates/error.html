@@ -1,11 +1,11 @@
-{% extends 'base.html' %}
-{% from '_icons.html' import icon %}
+{% extends 'layout.html' if user_name else 'plain.html' %}
 {% block title %}{{ code }} · Dashboard คลังยา{% endblock %}
+{% block heading %}{{ code }}{% endblock %}
 {% block content %}
-<section class="error-page">
+<section class="error-box">
   {{ icon('alert', 'error-ic') }}
-  <h1>{{ code }}</h1>
+  <p class="error-code">{{ code }}</p>
   <p>{{ message }}</p>
-  <p><a class="btn btn-primary btn-inline" href="{{ url_for('dashboard') }}">กลับหน้าหลัก</a></p>
+  <p><a class="btn btn-primary" href="{{ url_for('dashboard') }}">กลับหน้าภาพรวม</a></p>
 </section>
 {% endblock %}
